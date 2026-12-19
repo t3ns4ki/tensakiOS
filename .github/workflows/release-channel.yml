@@ -1,0 +1,69 @@
+name: tensakiOS updates
+on:
+  push:
+    branches: [main]
+  release:
+    types: [published]
+
+permissions: {}
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Read the update tools from the default branch
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: ${{ github.event_name == 'push' && github.sha || github.event.repository.default_branch }}
+          persist-credentials: false
+          sparse-checkout: |
+            apps
+            installer
+            repository
+            scripts
+            tests
+      - name: Check release selection and archive handling
+        run: |
+          python3 -B -m unittest discover -v -s tests -p 'test_releases.py'
+          if test -f tests/test_installer.py; then
+            python3 -B -m unittest discover -v -s tests -p 'test_installer.py'
+          fi
+      - name: Read the public GitHub feed as an unprivileged client
+        if: github.event.repository.full_name == 't3ns4ki/tensakiOS' && github.event.repository.private == false
+        run: python3 -B apps/releases.py --from-iso 0.1-alpha2
+  channel:
+    name: Publish signed tensakiOS packages
+    needs: checks
+    if: >-
+      github.event_name == 'release' &&
+      github.event.repository.private == false &&
+      startsWith(github.event.release.tag_name, 'v') &&
+      vars.TENSAKIOS_SIGNER != ''
+    concurrency:
+      group: tensakios-packages-${{ github.event.release.prerelease }}
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Read verifier from the default branch
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+          sparse-checkout: |
+            apps
+            repository
+      - name: Install the database reader on the hosted runner
+        run: |
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libarchive-tools
+      - name: Check signed release and advance one channel
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIGNER: ${{ vars.TENSAKIOS_SIGNER }}
+        run: python3 -B repository/github.py deploy

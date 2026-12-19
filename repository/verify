@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+dir=${1:?snapshot}
+expected=${2:?trusted fingerprint}
+[[ $expected =~ ^[0-9A-F]{40}$ ]]
+keydir=$(mktemp -d)
+trap 'rm -f -- "$keydir/public.gpg"; rmdir "$keydir"' EXIT
+gpg --batch --dearmor -o "$keydir/public.gpg" "${3:-out/trust/repo.asc}"
+for file in "$dir"/*.pkg.tar.zst "$dir/tensakios.db" "$dir/tensakios.files"; do
+    status=$(gpgv --keyring "$keydir/public.gpg" --status-fd 1 "$file.sig" "$file")
+    awk -v k="$expected" '$2=="VALIDSIG" && ($3==k || $NF==k){good=1} END {exit !good}' <<<"$status"
+done
+python3 - "$dir" <<'PY'
+import sys,subprocess,pathlib,hashlib
+p=pathlib.Path(sys.argv[1])
+records=subprocess.check_output(['bsdtar','-xOf',str(p/'tensakios.db'),'*/desc']).decode().split('%FILENAME%\n')[1:]
+def entry(t,k):return t.split('%'+k+'%\n',1)[1].splitlines()[0]
+names={r.splitlines()[0] for r in records}
+if names!={f.name for f in p.glob('*.pkg.tar.zst')} or len(names)<15 or len(records)!=len(names):
+ raise SystemExit('Repository database and package set do not match')
+for record in records:
+ f=p/record.splitlines()[0]
+ with f.open('rb') as stream:
+  if hashlib.file_digest(stream,'sha256').hexdigest()!=entry(record,'SHA256SUM'):
+   raise SystemExit('Repository hash mismatch: '+f.name)
+print(len(names),'signed packages verified')
+PY

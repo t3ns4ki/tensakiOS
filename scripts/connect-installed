@@ -1,0 +1,162 @@
+#!/usr/bin/python3 -I
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""One-time opt-in migration of an installed local Alpha to the signed GitHub testing channel."""
+import argparse
+import difflib
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from urllib.request import urlopen
+
+TRUST = Path('/usr/share/tensakios/trust')
+CONF = Path('/etc/pacman.conf')
+QA = '53D92CA9F2058D01493E4F032E3B8517BDBFC0DE'
+LOCAL = 'Server = file:///var/lib/tensakios/repo/testing/$arch'
+
+
+def require(value, reason):
+    if not value:
+        raise ValueError(reason)
+
+
+def target(original, repo):
+    require(re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9-]{0,38}/[a-zA-Z0-9_.-]{1,100}', repo)
+            and repo.split('/')[1] not in ('.', '..') and not repo.endswith('.git'), 'Use OWNER/REPO')
+    section = '[tensakios]\nSigLevel = Required DatabaseRequired TrustedOnly\n' + LOCAL + '\n'
+    require(original.endswith(section) and original.count('[tensakios]') == 1,
+            'Modified pacman configuration. Review the channel manually.')
+    base = 'https://raw.githubusercontent.com/' + repo + '/pacman-testing'
+    return original.removesuffix(LOCAL + '\n') + 'Server = ' + base + '/$arch\n', base
+
+
+def run(*args, **kwargs):
+    return subprocess.run(args, check=True, **kwargs)
+
+
+def versions(data):
+    result = {}
+    for record in data.split('%FILENAME%\n')[1:]:
+        name = record.split('%NAME%\n', 1)[1].splitlines()[0]
+        result[name] = record.split('%VERSION%\n', 1)[1].splitlines()[0]
+    return result
+
+
+def check_versions(names):
+    for package in ('tensakios-settings', 'tensakios-update'):
+        require(package in names and int(run('/usr/bin/vercmp', names[package], '0.1-2',
+                stdout=subprocess.PIPE, text=True).stdout) >= 0, 'Release client missing from channel or system')
+
+
+def verify(repo_base, fingerprint, public, work):
+    require(re.fullmatch('[0-9A-F]{40}', fingerprint) and fingerprint != QA,
+            'Independently verify the permanent primary key fingerprint first')
+    require(0 < public.stat().st_size <= 262144 and public.is_file(), 'Invalid public certificate')
+    key = public.read_bytes()
+    require(key.startswith(b'-----BEGIN PGP PUBLIC KEY BLOCK-----') and
+            key.count(b'-----BEGIN') == 1, 'Expected one public certificate')
+    gpg = ['/usr/bin/gpg', '--no-options', '--homedir', str(work), '--batch']
+    run(*gpg, '--import', input=key)
+    ring = work / 'pinned.gpg'
+    with ring.open('xb') as stream:
+        run(*gpg, '--export-options', 'export-minimal', '--export', fingerprint, stdout=stream)
+    require(ring.stat().st_size > 0, 'Public certificate does not match the fingerprint')
+    db = work / 'tensakios.db'
+    for name in ('tensakios.db', 'tensakios.db.sig'):
+        url = repo_base + '/x86_64/' + name
+        with urlopen(url, timeout=15) as response:
+            require(response.geturl() == url, 'Repository moved')
+            data = response.read(8 * 1024**2 + 1)
+        require(0 < len(data) <= 8 * 1024**2, 'Invalid database size')
+        (work / name).write_bytes(data)
+    status = run('/usr/bin/gpgv', '--keyring', ring, '--status-fd', '1',
+                 str(db) + '.sig', db, stdout=subprocess.PIPE, text=True).stdout
+    signatures = [line.split()[-1] for line in status.splitlines() if line.startswith('[GNUPG:] VALIDSIG ')]
+    require(signatures == [fingerprint], 'Unexpected package database signer')
+    data = run('/usr/bin/bsdtar', '-xOf', db, '*/desc', stdout=subprocess.PIPE, text=True).stdout
+    check_versions(versions(data))
+    clean = work / 'repo.asc'
+    with clean.open('xb') as stream:
+        run(*gpg, '--armor', '--export-options', 'export-minimal', '--export', fingerprint, stdout=stream)
+    return clean
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('repository')
+    parser.add_argument('--key', required=True, type=Path)
+    parser.add_argument('--fingerprint', required=True)
+    parser.add_argument('--from-iso', choices=('0.1-alpha', '0.1-alpha2'), required=True)
+    parser.add_argument('--apply', action='store_true', help='Explicitly enable interactive migration')
+    args = parser.parse_args()
+    require('ID=tensakios' in Path('/etc/os-release').read_text().splitlines()
+            and not Path('/run/archiso').exists(), 'Only run on installed tensakiOS')
+    require((TRUST / 'local-only').is_file() and (TRUST / 'signer').read_text().strip() == QA
+            and (TRUST / 'channel').read_text().strip() == 'testing', 'Not a supported local Alpha')
+    require(not TRUST.is_symlink() and not CONF.is_symlink(), 'Unexpected symlink')
+    old = CONF.read_text()
+    config, repo_base = target(old, args.repository)
+    if args.apply:
+        require(os.geteuid() == 0 and sys.stdin.isatty(), 'Use an interactive administrator terminal')
+        os.environ.clear()
+        os.environ.update(PATH='/usr/bin', HOME='/root', LANG='C.UTF-8')
+    with tempfile.TemporaryDirectory(dir='/run' if args.apply else None) as tmp:
+        work = Path(tmp)
+        clean = verify(repo_base, args.fingerprint, args.key, work)
+        print(''.join(difflib.unified_diff(old.splitlines(True), config.splitlines(True),
+                                           fromfile=str(CONF), tofile='GitHub testing')))
+        print('Verified signing key', args.fingerprint)
+        if not args.apply:
+            print('Preview only. No system changes.')
+            return
+        backup = TRUST.with_name('trust-local-alpha')
+        require(not backup.exists(), 'Existing Alpha backup. Inspect it before continuing.')
+        print('This imports the verified key, runs pacman -Syu, archives the old settings in', backup,
+              'and removes the temporary public key from pacman.')
+        require(input('Type tensakiOS to continue > ') == 'tensakiOS', 'Cancelled')
+        require(CONF.read_text() == old, 'Configuration changed')
+        # The permanent key remains imported if the user cancels the pacman transaction.
+        run('/usr/bin/pacman-key', '--add', clean)
+        run('/usr/bin/pacman-key', '--lsign-key', args.fingerprint)
+        staged = work / 'pacman.conf'
+        staged.write_text(config)
+        run('/usr/bin/pacman', '--config', staged, '-Syu')
+        installed = run('/usr/bin/pacman', '-Q', 'tensakios-settings', 'tensakios-update',
+                        stdout=subprocess.PIPE, text=True).stdout
+        check_versions(dict(line.split() for line in installed.splitlines()))
+        require(CONF.read_text() == old, 'Configuration changed during upgrade. Review it manually.')
+        with tempfile.TemporaryDirectory(dir=TRUST.parent) as stage, tempfile.TemporaryDirectory(dir='/etc') as etc:
+            new = Path(stage) / 'trust'
+            new.mkdir(mode=0o755)
+            shutil.copyfile(clean, new / 'repo.asc')
+            for name, value in [('signer', args.fingerprint), ('channel', 'testing'),
+                                ('image', args.from_iso), ('github', args.repository)]:
+                (new / name).write_text(value + '\n')
+            for path in new.iterdir():
+                path.chmod(0o644)
+            new.chmod(0o755)
+            newconf = Path(etc) / 'pacman.conf'
+            newconf.write_text(config)
+            newconf.chmod(0o644)
+            TRUST.rename(backup)
+            try:
+                shutil.copy2(CONF, backup / 'pacman.conf')
+                new.rename(TRUST)
+                newconf.replace(CONF)
+            except BaseException:
+                if TRUST.exists():
+                    TRUST.rename(new)
+                backup.rename(TRUST)
+                raise
+        run('/usr/bin/pacman-key', '--delete', QA)
+        print('GitHub testing enabled. Open tensaki Update or use sudo pacman -Syu.')
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except (OSError, ValueError, IndexError, subprocess.CalledProcessError, EOFError) as exc:
+        sys.exit(str(exc))
