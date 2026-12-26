@@ -1,0 +1,9 @@
+[Unit]
+Description=Prepare signatures after Live networking starts
+ConditionKernelCommandLine=!tensakios.safe=1
+[Timer]
+OnBootSec=30s
+OnUnitInactiveSec=120s
+AccuracySec=5
+[Install]
+WantedBy=timers.target

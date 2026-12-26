@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+set -euo pipefail
+dir=/usr/share/tensakios/trust
+read -r fingerprint <"$dir/signer"
+[[ $fingerprint =~ ^[0-9A-F]{40}$ ]]
+pacman-key --add "$dir/repo.asc"
+pacman-key --lsign-key "$fingerprint"

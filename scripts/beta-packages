@@ -1,0 +1,19 @@
+#!/usr/bin/bash
+set -euo pipefail
+cd "$(dirname "$(realpath "$0")")/.."
+w=$PWD/.build/beta/sign
+mkdir -p "$w/out/packages" out/beta
+[[ -e "$w/repository" ]] || ln -s "$PWD/repository" "$w/repository"
+old=out/alpha5-next
+repository/verify "$old/repository/testing/x86_64" F9C3D496DBCA84B7F825BBCF77D37840E382D742 "$old/trust/repo.asc"
+for f in "$old"/repository/testing/x86_64/*.pkg.tar.zst; do
+    case ${f##*/} in
+        caelestia-shell-*|tensakios-release-*|tensakios-settings-*|tensakios-gnome-*|tensakios-plasma-*|tensakios-hyprland-*|tensakios-caelestia-*|tensakios-plymouth-*) continue;;
+    esac
+    cp "$f" "$w/out/packages/"
+done
+export BUILD_PACMAN_DB="$PWD/.build/a5/parent/var/lib/pacman" PACMAN="$PWD/scripts/package-info"
+export TENSAKIOS_PKGDEST="$w/out/packages"
+scripts/packages packages/caelestia-shell packages/tensakios-{release,settings,gnome,plasma,hyprland,caelestia,plymouth}
+python3 -B scripts/alpha4-metadata.py "$w/out/packages"
+test "$(find "$w/out/packages" -name '*.pkg.tar.zst' | wc -l)" -eq 22

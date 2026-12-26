@@ -1,0 +1,9 @@
+#!/usr/bin/bash
+# Only started inside the transient Live user's GNOME session.
+[[ $(id -un) == live && -d /run/archiso/bootmnt && -n ${WAYLAND_DISPLAY:-} ]] || exit 1
+mkdir -p "$HOME/Diagnostics"
+for key in automount automount-open; do
+    gsettings set org.gnome.desktop.media-handling "$key" false
+done
+touch "$XDG_RUNTIME_DIR/tensaki-gnome-ready"
+exec tensaki-install

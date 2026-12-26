@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+set -euo pipefail
+image=$(sed -n 's/^iso_version=//p' archiso/profiledef.sh)
+cd out
+name=tensakiOS-$image-x86_64.iso
+[[ -s $name ]]
+sha256sum "$name" >"$name.sha256"
+sha256sum -c "$name.sha256"

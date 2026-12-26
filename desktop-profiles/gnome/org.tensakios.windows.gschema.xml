@@ -1,0 +1,5 @@
+<schemalist>
+ <schema id="org.tensakios.windows" path="/org/tensakios/windows/">
+  <key name="tiling" type="b"><default>false</default></key>
+ </schema>
+</schemalist>

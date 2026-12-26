@@ -1,0 +1,15 @@
+# Generated from scripts/components.py. Build inputs are locked in scripts/sources.lock.
+pkgname=caelestia-shell
+pkgver=2.6.0
+pkgrel=6
+pkgdesc='caelestia-shell for the tensakiOS Caelestia session'
+arch=('x86_64')
+license=('GPL-3.0-only')
+depends=('python-pillow' 'python-gobject' 'gtk4' 'caelestia-cli' 'quickshell-git' 'glibc' 'gcc-libs' 'ddcutil' 'brightnessctl' 'libcava' 'networkmanager' 'lm_sensors' 'aubio' 'libpipewire' 'libqalculate' 'power-profiles-daemon' 'ttf-material-symbols-variable' 'ttf-rubik-vf' 'ttf-cascadia-code-nerd' 'qt6-base' 'qt6-declarative' 'qt6-imageformats' 'qt6-multimedia' 'qt6-m3shapes-git' 'swappy' 'fish' 'bash')
+options=('!debug')
+package() {
+    local tree="$startdir/../../.build"
+    cp -a --no-preserve=ownership "$tree/csroot/." "$pkgdir/"
+    install -Dm644 "$tree/caelestia-shell-v2.6.0/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+    python3 "$startdir/../../scripts/caelestia-addon" "$pkgdir"
+}

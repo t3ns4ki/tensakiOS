@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$(realpath "$0")")/.."
+w=$PWD/.build/a3
+root=$w/root
+[[ ! -L $root && -d $root/var/lib/pacman/local && ! -e $root/usr/lib/systemd/systemd ]]
+python3 -B scripts/alpha3-gnome-prepare
+# Neither a running GVFS daemon nor a previous Perl installation exists in this staging tree.
+for hook in gvfsd detect-old-perl-modules; do ln -sfn /dev/null "$w/hooks/$hook.hook"; done
+mapfile -t packages <"$w/gnome-files"
+# Use libalpm on a small scratch root. No mounts, chroot, init services or host hooks.
+fakeroot -- pacman --config "$w/gnome.conf" --root "$root" --dbpath "$root/var/lib/pacman" --noprogressbar --noconfirm --noscriptlet -U --needed -- "${packages[@]}"
+for name in gnome-session gnome-shell gnome-control-center kgx nautilus;do test -x "$root/usr/bin/$name";done
+cp archiso/airootfs/usr/share/glib-2.0/schemas/*.override "$root/usr/share/glib-2.0/schemas/"
+gio-querymodules "$root/usr/lib/gio/modules"
+glib-compile-schemas --strict "$root/usr/share/glib-2.0/schemas"
+update-desktop-database "$root/usr/share/applications"
+update-mime-database "$root/usr/share/mime"
+pacman --config "$w/gnome.conf" --root "$root" --dbpath "$root/var/lib/pacman" -Q > "$w/gnome-pkglist"

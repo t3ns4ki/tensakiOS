@@ -1,0 +1,6 @@
+#!/bin/sh
+# Use Caelestia's own running shell and its existing IPC socket.
+case "${1:-toggle}" in
+    toggle|windows) exec /usr/bin/qs -c caelestia ipc call tensaki "${1:-toggle}" ;;
+    *) exit 2 ;;
+esac

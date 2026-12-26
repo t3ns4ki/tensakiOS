@@ -1,0 +1,10 @@
+#%PAM-1.0
+# Live image only. Keep the Arch login checks, register the graphical VT
+# before system-local-login calls pam_systemd. TTY2 and TTY3 stay text logins.
+auth       requisite    pam_nologin.so
+auth       include      system-local-login
+account    include      system-local-login
+session    [success=ignore default=1] pam_succeed_if.so quiet user = live tty =~ *tty1
+session    optional     pam_env.so conffile=/run/tensakios-vt1.conf readenv=0
+session    include      system-local-login
+password   include      system-local-login

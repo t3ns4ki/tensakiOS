@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# One low-priority remaster from the archived Alpha 2 tree and its signed package set.
+set -euo pipefail
+cd "$(dirname "$(realpath "$0")")/.."
+w=$PWD/.build/a3
+old=$PWD/.build/a2
+source_iso=out/tensakiOS-0.1-alpha2-x86_64.iso
+out=out/tensakiOS-0.1-alpha3-x86_64.iso
+[[ ! -e $out && ! -e $out.sha256 && -s .build/alpha/efiboot.img && -f $old/iso/boot/syslinux/menu.c32 ]]
+read -r signer <out/alpha3/trust/signer
+repository/verify out/alpha3/repository/testing/x86_64 "$signer" out/alpha3/trust/repo.asc
+[[ -s $w/gnome-pkglist && -f $w/large.pf && -x $w/root/usr/bin/gnome-shell ]]
+for pkg in gnome-shell gnome-session gnome-control-center gnome-console nautilus fastfetch tensakios-fastfetch;do
+    grep -q "^$pkg " "$w/gnome-pkglist"
+done
+if [[ ! -s $w/base.pf ]];then
+  (cd out; sha256sum -c tensakiOS-0.1-alpha2-x86_64.iso.sha256)
+  unsquashfs -processors 1 -no-progress -data-queue 32 -frag-queue 16 -offset $((47506*2048)) -pf "$w/base.pf" "$source_iso"
+fi
+[[ $(stat -c %s "$w/base.pf") == 2435955366 ]]
+python3 -B scripts/alpha3-overlay.py "$w"
+mksquashfs "$w/root" "$w/airootfs.sfs" -all-root -pseudo-override -pf "$w/base.pf" -pf "$w/large.pf" -pf "$w/overlay.pf" -noappend -no-progress -b 1M -comp zstd -Xcompression-level 6 -processors 1 -mem 144M
+for name in installer catalog.json;do
+    unsquashfs -processors 1 -cat "$w/airootfs.sfs" usr/lib/tensakios/"$name" |cmp - installer/"$name"
+done
+unsquashfs -processors 1 -cat "$w/airootfs.sfs" etc/calamares/branding/tensakios/tensaki.qml |cmp - installer/branding/tensakios/tensaki.qml
+for name in usr/bin/gnome-shell usr/bin/gnome-session usr/bin/gnome-control-center usr/bin/nautilus usr/bin/kgx usr/bin/fastfetch;do
+    unsquashfs -processors 1 -cat "$w/airootfs.sfs" "$name" | wc -c | awk '{if($1<1000)exit 1}'
+done
+unsquashfs -processors 1 -cat "$w/airootfs.sfs" usr/share/glib-2.0/schemas/gschemas.compiled |cmp - "$w/root/usr/share/glib-2.0/schemas/gschemas.compiled"
+# Drop only the temporary uncompressed copy created solely for this build.
+unlink "$w/base.pf"
+tree="$w/iso"
+mkdir "$tree"
+cp -a "$old/iso/boot" "$tree/"
+mkdir -p "$tree/tensakios/x86_64" "$tree/tensakios/repo"
+cp -a "$old/iso/tensakios/boot" "$tree/tensakios/"
+cp "$w/gnome-pkglist" "$tree/tensakios/pkglist.x86_64.txt"
+cp "$tree/tensakios/pkglist.x86_64.txt" out/alpha3/Live-pkglist.x86_64.txt
+cp -a out/alpha3/repository/testing "$tree/tensakios/repo/"
+for f in "$old/iso"/*;do
+    case ${f##*/} in boot|tensakios) continue;; esac
+    cp -a "$f" "$tree/"
+done
+uuid=2026-12-19-10-15-00-00
+touch "$tree/boot/$uuid.uuid"
+for file in grub/grub.cfg grub/loopback.cfg syslinux/syslinux.cfg;do
+    sed -e 's/%INSTALL_DIR%/tensakios/g;s/%ARCH%/x86_64/g' -e "s/%ARCHISO_UUID%/$uuid/g" archiso/"$file" >"$tree/boot/$file"
+done
+grub-editenv "$tree/boot/grub/grubenv" set VERSION=0.1-alpha3 ARCHISO_LABEL=TENSAKI_013 ARCHISO_SEARCH_FILENAME="/boot/$uuid.uuid"
+cp "$tree/boot/grub/grubenv" "$tree/tensakios/grubenv"
+printf '0.1-alpha3\n' >"$tree/tensakios/version"
+ln "$w/airootfs.sfs" "$tree/tensakios/x86_64/airootfs.sfs"
+(cd "$tree/tensakios/x86_64"; sha512sum airootfs.sfs >airootfs.sha512)
+xorriso -no_rc -as mkisofs -iso-level 3 -full-iso9660-filenames -joliet -joliet-long -rational-rock \
+  -volid TENSAKI_013 -appid 'tensakiOS 0.1 Alpha 3' -publisher tensakiOS --modification-date=2026121910150000 \
+  -eltorito-boot boot/syslinux/isolinux.bin -eltorito-catalog boot/syslinux/boot.cat \
+  -no-emul-boot -boot-load-size 4 -boot-info-table -isohybrid-mbr "$tree/boot/syslinux/isohdpfx.bin" \
+  --mbr-force-bootable -partition_offset 16 -append_partition 2 C12A7328-F81F-11D2-BA4B-00A0C93EC93B ".build/alpha/efiboot.img" \
+  -isohybrid-gpt-basdat -eltorito-alt-boot -e --interval:appended_partition_2:all:: -no-emul-boot \
+  -no-pad -output "$w/new.iso" "$tree/"
+mv -n "$w/new.iso" "$out"
+(cd out; sha256sum "${out##*/}" >"${out##*/}.sha256")

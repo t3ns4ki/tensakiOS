@@ -1,0 +1,17 @@
+#!/bin/bash
+# Reuse verified Alpha binaries. Sign local test media with a disposable isolated key.
+set -euo pipefail
+cd "$(dirname "$(realpath "$0")")/.."
+base=$PWD
+test ! -e out/alpha3/trust/signer
+read -r prior < out/trust/signer
+repository/verify out/repository/testing/x86_64 "$prior"
+w=$PWD/.build/a3/sign
+mkdir -p "$w/out/packages" out/alpha3
+ln -s "$PWD/repository" "$w/repository"
+for file in "$PWD"/out/repository/testing/x86_64/*.pkg.tar.zst;do
+  case ${file##*/} in tensakios-settings-*|tensakios-update-*|tensakios-branding-*) continue;;esac
+  cp "$file" "$w/out/packages/"
+done
+TENSAKIOS_PKGDEST="$w/out/packages" scripts/packages packages/tensakios-{settings,update,branding}
+scripts/alpha3-sign

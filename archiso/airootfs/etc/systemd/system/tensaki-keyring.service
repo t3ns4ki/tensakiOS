@@ -1,0 +1,13 @@
+[Unit]
+Description=tensakiOS Live clock and package signatures
+ConditionKernelCommandLine=!tensakios.safe=1
+ConditionPathExists=/run/archiso/bootmnt/tensakios/version
+After=local-fs.target tensaki-live.service NetworkManager.service systemd-timesyncd.service
+Wants=systemd-timesyncd.service NetworkManager.service
+StartLimitIntervalSec=0
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/tensaki-prepare
+RemainAfterExit=yes
+TimeoutStartSec=165s
+UMask=0077

@@ -1,0 +1,11 @@
+<openbox_menu>
+ <menu id="root-menu" label="tensakiOS">
+  <item label="Install tensakiOS"><action name="Execute" command="tensaki-install"/></item>
+  <item label="tensaki About"><action name="Execute" command="tensaki-about"/></item>
+  <item label="Terminal"><action name="Execute" command="foot"/></item>
+  <item label="Fastfetch"><action name="Execute" command="foot --hold fastfetch"/></item>
+  <item label="NetworkManager"><action name="Execute" command="foot nmtui"/></item>
+  <item label="Restart"><action name="Execute" command="systemctl reboot"/></item>
+  <item label="Power off"><action name="Execute" command="systemctl poweroff"/></item>
+ </menu>
+</openbox_menu>

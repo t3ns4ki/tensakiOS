@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+[[ $EUID != 0 ]] || exit 1
+mkdir -p .build/downloads
+while read -r digest name url; do
+  target=.build/downloads/$name
+  if [[ ! -e $target ]]; then
+    curl -qfsSL --proto '=https' --proto-redir '=https' --retry 2 --max-time 360 "$url" -o "$target.part"
+    printf '%s  %s\n' "$digest" "$target.part" | sha256sum -c -
+    mv "$target.part" "$target"
+  fi
+  printf '%s  %s\n' "$digest" "$target" | sha256sum -c -
+  if [[ $target == *.tar.gz ]]; then bsdtar -xf "$target" -C .build; fi
+done < scripts/sources.lock

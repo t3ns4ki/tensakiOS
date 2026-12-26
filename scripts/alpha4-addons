@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""Verify additional official Live packages using pacman in an isolated staging root."""
+import os, sys, csv, json, base64, subprocess as sp, hashlib, shutil
+from pathlib import Path as P
+os.chdir(P(__file__).resolve().parents[1])
+w=P('.build/a4').resolve()
+base=P('out/alpha3/Live-pkglist.x86_64.txt')
+source=json.loads(P('.build/db.json').read_text())
+latest=json.loads((w/'db.json').read_text())
+live=dict(l.split() for l in base.read_text().splitlines())
+keys=w/'arch-verify'
+keys.mkdir(mode=0o700,exist_ok=True)
+for name in ['pubring.gpg','trustdb.gpg']:
+    shutil.copyfile(P('.build/verify')/name,keys/name)
+root=w/'layer'
+root.mkdir(exist_ok=True)
+assert not root.is_symlink() and not (root/'usr/lib/systemd/systemd').exists()
+for n in ['var/lib/pacman','var/cache/pacman/pkg']:
+    (root/n).mkdir(parents=True,exist_ok=True)
+conf=w/'check.conf'
+conf.write_text(f"""[options]
+Architecture = x86_64
+SigLevel = Required DatabaseOptional TrustedOnly
+LocalFileSigLevel = Required TrustedOnly
+GPGDir = {keys}
+LogFile = {w}/addons.log
+""")
+archives=[]
+for name in ('archlinux-keyring','plasma-login-manager','gdm','iw','wireless-regdb','usbutils','sof-firmware','linux-firmware-mediatek'):
+    meta=source[name]
+    fn=meta['FILENAME'][0]
+    if fn!=latest[name]['FILENAME'][0] or meta['SHA256SUM']!=latest[name]['SHA256SUM']:sys.exit(f'Snapshot mismatch {name}')
+    if name in live and live[name]!=meta['VERSION'][0]:sys.exit(f'Not current {name}')
+    path=w/'downloads'/fn
+    if not path.exists():shutil.copyfile(P('/var/cache/pacman/pkg')/fn,path)
+    with path.open('rb') as f:assert hashlib.file_digest(f,'sha256').hexdigest()==meta['SHA256SUM'][0]
+    sig=P(str(path)+'.sig')
+    sig.write_bytes(base64.b64decode(meta['PGPSIG'][0]))
+    r=sp.run(['gpg','--batch','--homedir',keys,'--no-auto-check-trustdb','--status-fd','1','--verify',sig,path],capture_output=True,text=True)
+    if r.returncode or 'VALIDSIG ' not in r.stdout or not ('TRUST_FULLY' in r.stdout or 'TRUST_ULTIMATE' in r.stdout):
+        sys.exit(r.stderr[-620:])
+    print('Verified',fn,flush=True)
+    if name not in ('plasma-login-manager','gdm','archlinux-keyring'):
+        for item in meta.get('DEPENDS',[]):
+            dep=item.split('=')[0]
+            if dep not in live and '.so' not in dep:sys.exit('Missing Live dependency '+dep)
+        live[name]=meta['VERSION'][0]
+        archives.append(path)
+trust=P('out/alpha4/trust')
+expected=(trust/'signer').read_text().strip()
+sp.run(['repository/verify','out/alpha4/repository/testing/x86_64',expected,trust/'repo.asc'],check=True)
+gpg=['gpg','--batch','--homedir',keys,'--no-autostart']
+sp.run([*gpg,'--import',trust/'repo.asc'],check=True)
+sp.run([*gpg,'--import-ownertrust'],input=(expected+':6:\n').encode(),check=True)
+sp.run([*gpg,'--check-trustdb'],check=True)
+for pkg in ['tensakios-release','tensakios-branding','tensakios-settings','tensakios-update']:
+    archive,=P('out/alpha4/repository/testing/x86_64').glob(pkg+'-*.pkg.tar.zst')
+    archives.append(archive.resolve())
+    live[pkg]=archive.name[len(pkg)+1:].removesuffix('-any.pkg.tar.zst')
+# Resolve against the parent's actual pacman database, only layer the changed records.
+db=w/'layer-db'
+if not db.exists():shutil.copytree(w/'parent/var/lib/pacman',db)
+sp.run(['fakeroot','--','pacman','--config',conf,'--root',root,'--dbpath',db,
+    '--noprogressbar','--noconfirm','--noscriptlet','-U','--needed','--',*archives],check=True)
+for name,ver in live.items():
+    if name not in ('iw','wireless-regdb','usbutils','sof-firmware','linux-firmware-mediatek','tensakios-release','tensakios-branding','tensakios-settings','tensakios-update'):continue
+    rec=name+'-'+ver
+    shutil.copytree(db/'local'/rec,root/'var/lib/pacman/local'/rec,dirs_exist_ok=True)
+(w/'live-packages').write_text(''.join(f'{k} {v}\n' for k,v in sorted(live.items())))

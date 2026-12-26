@@ -1,0 +1,14 @@
+# Generated from scripts/components.py. Build inputs are locked in scripts/sources.lock.
+pkgname=caelestia-cli
+pkgver=1.1.4
+pkgrel=1
+pkgdesc='caelestia-cli for the tensakiOS Caelestia session'
+arch=('x86_64')
+license=('GPL-3.0-only')
+depends=('python' 'python-pillow' 'python-materialyoucolor' 'libnotify' 'swappy' 'grim' 'dart-sass' 'wl-clipboard' 'slurp' 'gpu-screen-recorder' 'dconf' 'cliphist' 'fuzzel' 'git' 'ffmpeg')
+options=('!debug')
+package() {
+    local tree="$startdir/../../.build"
+    cp -a "$tree/cliroot/." "$pkgdir/"
+    install -Dm644 "$tree/caelestia-1.1.4/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

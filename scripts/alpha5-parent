@@ -1,0 +1,17 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$(realpath "$0")")/.."
+source .build/env
+w=$PWD/.build/a5
+mkdir -p "$w"
+iso=out/tensakiOS-0.1-alpha4-x86_64.iso
+echo "1ab3cc49eb5c0082a3ff406280f66e4fc6f3c4acd6cbebcd6141cbb483f34d31  $iso" | sha256sum -c -
+args=(-processors 1 -no-progress -data-queue 20 -frag-queue 8 -offset $((47231*2048)))
+if [[ ! -e $w/alpha4.pf ]]; then
+    unsquashfs "${args[@]}" -pf "$w/parent.tmp" "$iso"
+    mv "$w/parent.tmp" "$w/alpha4.pf"
+fi
+if ! test -s "$w/parent/var/lib/pacman/local/ALPM_DB_VERSION";then
+  unsquashfs "${args[@]}" -dest "$w/parent" "$iso" var/lib/pacman/local usr/bin/arch-chroot usr/bin/pacstrap usr/lib/systemd/user usr/share/wayland-sessions etc/xdg/autostart
+fi
+du -h "$w/alpha4.pf"

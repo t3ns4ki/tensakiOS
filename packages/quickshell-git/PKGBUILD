@@ -1,0 +1,18 @@
+# Generated from scripts/components.py. Build inputs are locked in scripts/sources.lock.
+pkgname=quickshell-git
+pkgver=0.3.2.r1.g9b0f339
+pkgrel=2
+pkgdesc='quickshell-git for the tensakiOS Caelestia session'
+arch=('x86_64')
+license=('LGPL-3.0-only')
+depends=('qt6-declarative' 'qt6-base' 'qt6-wayland' 'jemalloc' 'qt6-svg' 'libpipewire' 'libxcb' 'wayland' 'libdrm' 'mesa' 'cpptrace' 'polkit')
+provides=('quickshell')
+conflicts=('quickshell')
+options=('!debug')
+package() {
+    local tree="$startdir/../../.build"
+    cp -a --no-preserve=ownership "$tree/qsroot/." "$pkgdir/"
+    install -Dm644 "$tree/quickshell/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+    test -x "$pkgdir/usr/bin/quickshell"
+    ln -sfn quickshell "$pkgdir/usr/bin/qs"
+}

@@ -1,0 +1,11 @@
+.build/
+out/
+.codex-attachments/
+__pycache__/
+*.pyc
+*.key
+*.gpg
+*.iso
+*.qcow2
+*.pkg.tar.*
+*.sig

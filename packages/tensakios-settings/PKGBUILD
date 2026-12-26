@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+pkgname=tensakios-settings
+pkgver=0.5
+pkgrel=1
+pkgdesc='tensakiOS settings'
+arch=('any')
+license=('GPL-3.0-or-later' 'Apache-2.0')
+depends=('tensakios-branding' 'tensakios-wallpapers' 'python' 'python-gobject' 'python-cairo' 'gtk4' 'polkit' 'pacman-contrib' 'zram-generator' 'power-profiles-daemon')
+makedepends=('python' 'patch' 'librsvg')
+options=('!debug')
+package() {
+    python3 "$startdir/../../scripts/payload.py" "$pkgname" "$pkgdir"
+}

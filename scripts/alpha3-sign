@@ -1,0 +1,16 @@
+#!/bin/bash
+# Reuse verified Alpha binaries. Sign local test media with a disposable isolated key.
+set -euo pipefail
+cd "$(dirname "$(realpath "$0")")/.."
+base=$PWD
+test ! -e out/alpha3/trust/signer
+w=$PWD/.build/a3/sign
+export GNUPGHOME
+GNUPGHOME=$(mktemp -d /tmp/tensakios-alpha3.XXXXXXXX)
+trap 'gpgconf --kill gpg-agent || :; /usr/bin/python3 -I -c "import shutil,os;shutil.rmtree(os.environ[\"GNUPGHOME\"])"' EXIT
+cd "$w"
+gpg --batch --pinentry-mode loopback --passphrase '' --quick-generate-key 'tensakiOS Alpha 3 local QA only' ed25519 sign 0
+SIGNER=$(gpg --batch --with-colons --list-secret-keys | awk -F: '$1=="fpr" && !found{print $10;found=1}')
+export SIGNER LOCAL_SNAPSHOT=1
+repository/sign testing
+cp -a out/{repository,trust} "$base/out/alpha3/"

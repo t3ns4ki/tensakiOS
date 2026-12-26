@@ -1,0 +1,23 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$(realpath "$0")")/.."
+source .build/env
+cp installer/module/Tensaki.{h,cpp} .build/calamares-3.3.14/src/modules/tensaki/
+# Regenerate the plugin's rules when the Arch host updates KF6.
+if [[ -f .build/cbuild/libcalamares.so.3.3.14 ]]; then
+  (
+    cd .build/cbuild
+    ninja -t commands calamares_viewmodule_tensaki | tail -4 | sed -E 's@/usr/lib/libKF6CoreAddons.so.6.[0-9]+.[0-9]+@/usr/lib/libKF6CoreAddons.so.6@g' >../a4/module.commands
+    grep -q 'cmake_autogen' ../a4/module.commands
+    grep -q 'libcalamares_viewmodule_tensaki.so' ../a4/module.commands
+    while IFS= read -r rule; do nice -n18 ionice -c3 bash -ec "$rule"; done <../a4/module.commands
+  )
+else
+  nice -n18 ionice -c3 ninja -j1 -C .build/cbuild calamares_viewmodule_tensaki
+fi
+export DESTDIR="$PWD/.build/a4/calamares"
+cmake --install .build/cbuild/src/modules/tensaki --prefix /usr
+mod=$(find "$DESTDIR" -name libcalamares_viewmodule_tensaki.so -print -quit)
+test -s "$mod"
+if readelf -d "$mod" | grep -E 'R(UN)?PATH.*(/home/|\.build)'; then exit 1; fi
+cp "$mod" .build/a4/libcalamares_viewmodule_tensaki.so

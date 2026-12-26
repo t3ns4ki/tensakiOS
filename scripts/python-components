@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+set -euo pipefail
+py=usr/lib/python$(python3 -c 'import sys; print("%d.%d"%sys.version_info[:2])')/site-packages
+mkdir -p ".build/cliroot/$py" ".build/mycroot/$py" .build/cliroot/usr/bin
+cp -a .build/caelestia-1.1.4/src/caelestia ".build/cliroot/$py/"
+cp -a .build/materialyoucolor-python-3.0.4/materialyoucolor ".build/mycroot/$py/"
+find .build/{mycroot,cliroot}/usr/lib -type f \( -name '*.pyc' -o -name '*.cc' -o -name '*.h' \) -delete
+test -s ".build/mycroot/$py/materialyoucolor/quantize/celebi$(python3-config --extension-suffix)"
+printf '%s\n' '#!/bin/sh' 'exec /usr/bin/python3 -I -m caelestia "$@"' >.build/cliroot/usr/bin/caelestia
+chmod +x .build/cliroot/usr/bin/caelestia
+install -Dm644 .build/caelestia-1.1.4/completions/caelestia.fish -t .build/cliroot/usr/share/fish/vendor_completions.d/
+install -Dm644 .build/downloads/Rubik%5Bwght%5D.ttf '.build/rubikroot/usr/share/fonts/TTF/Rubik[wght].ttf'
+install -Dm644 .build/downloads/Rubik-Italic%5Bwght%5D.ttf '.build/rubikroot/usr/share/fonts/TTF/Rubik-Italic[wght].ttf'
+install -Dm644 .build/downloads/{OFL,AUTHORS,CONTRIBUTORS}.txt -t .build/rubikroot/usr/share/licenses/ttf-rubik-vf

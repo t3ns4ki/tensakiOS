@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Portable update-channel subset. No local build state, keys, developer identity or images.
+set -euo pipefail
+cd "$(dirname "$(realpath "$0")")/.."
+mkdir -p out
+files=(.github/workflows/release-channel.yml apps/releases.py repository/github.py
+       repository/verify scripts/connect-installed tests/test_releases.py LICENSE
+       repository/channel.md docs/GITHUB.md)
+for path in "${files[@]}"; do
+    [[ -f "$path" && ! -L "$path" ]]
+    if grep -Eq -- '-----BEGIN (PGP |OPENSSH |RSA |EC )?PRIVATE KEY|/home/|gh[pousr]_[[:alnum:]]{35,}|github_pat_' "$path";then
+        echo "Unexpected non-public data in $path" >&2
+        exit 1
+    fi
+done
+tar --sort=name --format=ustar --owner=0 --group=0 --numeric-owner --mtime=@0 \
+    --transform='s,^repository/channel.md$,README.md,' -cf - "${files[@]}" |
+    gzip -n > out/tensakios-github-channel.tar.gz.partial
+mv out/tensakios-github-channel.tar.gz.partial out/tensakios-github-channel.tar.gz
+(cd out; sha256sum tensakios-github-channel.tar.gz > tensakios-github-channel.tar.gz.sha256)

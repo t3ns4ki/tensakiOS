@@ -1,0 +1,16 @@
+#!/bin/bash
+set -eu
+case "${1-}" in
+    hyprland|caelestia)
+        export TENSAKIOS_HYPR_PROFILE="$1"
+        export XDG_CURRENT_DESKTOP=Hyprland
+        ;;
+    '') ;; # Single-profile greetd keeps using the installed defaults.
+    *) exit 2 ;;
+esac
+python /usr/lib/tensakios/session.py --prepare
+mkdir -p "$HOME/.config/hypr"
+if [[ ! -e "$HOME/.config/hypr/hyprland.lua" ]]; then
+    ln -s /usr/share/tensakios/hyprland.lua "$HOME/.config/hypr/hyprland.lua"
+fi
+exec start-hyprland

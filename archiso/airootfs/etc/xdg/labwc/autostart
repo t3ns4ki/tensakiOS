@@ -1,0 +1,11 @@
+# Labwc starts applications after Wayland is ready. Keep the background visible around the installer.
+export XDG_CURRENT_DESKTOP=labwc
+swaybg -i /usr/share/backgrounds/tensakios/main-fhd.png -m fit -c '#000000' &
+/usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 &
+tensaki-live-tools panel &
+sleep 1
+tensaki-install &
+if [ -r "$TENSAKI_GNOME_ERROR" ]; then
+    sleep 2
+    foot --hold --title="GNOME · see ~/Diagnostics/gnome-session.log" tail -n 30 "$TENSAKI_GNOME_ERROR" &
+fi

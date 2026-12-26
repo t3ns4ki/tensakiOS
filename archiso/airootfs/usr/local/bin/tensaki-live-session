@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+if grep -qw 'tensakios.safe=1' /proc/cmdline; then
+    echo 'tensakiOS Safe Mode | tty1 | Ctrl+Alt+F2/F3 for additional shells'
+    echo 'Diagnostics: systemctl --failed  |  journalctl -b -u tensaki-live'
+    exec /usr/bin/bash --noprofile -i
+fi
+export XDG_SESSION_TYPE=wayland QT_QPA_PLATFORM=wayland
+if [[ -S "$XDG_RUNTIME_DIR/bus" ]]; then
+    export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
+fi
+if ! grep -qw 'tensakios.light=1' /proc/cmdline; then
+    export XDG_CURRENT_DESKTOP=GNOME XDG_SESSION_DESKTOP=gnome DESKTOP_SESSION=gnome
+    # Keep the PAM login session and logind seat. GNOME Shell runs as a user unit.
+    dbus-update-activation-environment --systemd XDG_SESSION_TYPE XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP DESKTOP_SESSION XDG_SESSION_ID XDG_SEAT XDG_VTNR QT_QPA_PLATFORM
+    if systemd-detect-virt -q; then
+        export QT_QUICK_BACKEND=software
+        systemctl --user import-environment QT_QUICK_BACKEND
+    fi
+    # Already entered via the PAM login shell. A second login would source
+    # /etc/profile.d again before the session manager gets to start.
+    umask 077
+    mkdir -p "$HOME/Diagnostics"
+    logfile="$HOME/Diagnostics/gnome-session.log"
+    marker="$XDG_RUNTIME_DIR/tensaki-gnome-ready"
+    export TENSAKI_LIVE_STARTED=1
+    date -Is >>"$logfile"
+    loginctl show-session "$XDG_SESSION_ID" -p Type -p Class -p VTNr -p Active -p Seat >>"$logfile" 2>&1 || :
+    if [[ -n "$XDG_RUNTIME_DIR" && -S "$XDG_RUNTIME_DIR/bus" ]]; then
+        gnome-session --no-reexec >>"$logfile" 2>&1
+        status=$?
+    else
+        echo 'PAM login did not provide the user D-Bus socket.' >>"$logfile"
+        status=1
+    fi
+    if [[ $status = 0 && -e "$marker" ]]; then
+        echo 'GNOME session ended. Run tensaki-live-session to retry.'
+        exec /usr/bin/bash --noprofile -i
+    fi
+    {
+        printf 'GNOME session exit code %d\n' "$status"
+        systemctl --user --failed --no-pager
+        journalctl --user -b --no-pager -n 70 -u org.gnome.Shell@user.service -u gnome-session-manager@gnome.service
+        journalctl -b -k --no-pager -g 'drm|i915|firmware' -n 20
+        lspci -nnk | grep -A3 -E 'VGA|Display|3D'
+    } >>"$logfile" 2>&1
+    export TENSAKI_GNOME_ERROR="$logfile"
+    echo "GNOME did not start. Switching to labwc. See $logfile"
+fi
+export XDG_CURRENT_DESKTOP=labwc XDG_SESSION_DESKTOP=labwc DESKTOP_SESSION=labwc
+dbus-update-activation-environment --systemd XDG_SESSION_TYPE XDG_CURRENT_DESKTOP XDG_SESSION_DESKTOP DESKTOP_SESSION QT_QPA_PLATFORM
+if systemd-detect-virt -q; then
+    export WLR_RENDERER=pixman QT_QUICK_BACKEND=software GSK_RENDERER=cairo
+fi
+labwc
+echo 'tensakiOS | Graphical session ended. Use tensaki-live-session to retry.'
+exec /usr/bin/bash --noprofile -i

@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# One low-priority remaster from the archived Alpha 4 tree and its signed package set.
+set -euo pipefail
+cd "$(dirname "$(realpath "$0")")/.."
+source .build/env
+w=$PWD/.build/a5
+old=$PWD/.build/a4
+source_iso=out/tensakiOS-0.1-alpha4-x86_64.iso
+folder=out/alpha5-next
+version=0.1-alpha5
+label=TENSAKI_015
+app="tensakiOS 0.1 Alpha 5"
+stamp=2026122306500000
+uuid=2026-12-23-06-50-00-00
+if [[ ${TENSAKIOS_BETA:-} == 1 ]];then
+    w=$PWD/.build/beta
+    folder=out/beta
+    version=0.5-beta
+    label=TENSAKI_05B
+    app="tensakiOS 0.5 Beta"
+    stamp=2026122607300000
+    uuid=2026-12-26-07-30-00-00
+    [[ -e $w/alpha4.pf ]] || cp --reflink=auto .build/a5/alpha4.pf "$w/alpha4.pf"
+fi
+out=$folder/tensakiOS-$version-x86_64.iso
+[[ ! -e $out && ! -e $out.sha256 && -s .build/alpha/efiboot.img && -f $old/iso/boot/syslinux/menu.c32 ]]
+read -r signer <$folder/trust/signer
+repository/verify $folder/repository/testing/x86_64 "$signer" $folder/trust/repo.asc
+cp "$old/libcalamares_viewmodule_tensaki.so" "$w/libcalamares_viewmodule_tensaki.so"
+test -s "$w/live-packages-next"
+test "$(stat -c %s "$w/alpha4.pf")" = 3394885456
+for pkg in gnome-shell gnome-session mutter mesa gnome-control-center gnome-console nautilus fastfetch tensakios-fastfetch wireless-regdb iw usbutils sof-firmware;do
+    grep -q "^$pkg " "$w/live-packages-next"
+done
+bash -n archiso/airootfs/usr/local/bin/tensaki-live-session
+python3 -B scripts/alpha5-overlay.py "$w"
+mksquashfs "$w/layer-next" "$w/airootfs.sfs" -all-root -pseudo-override -root-uid 0 -root-gid 0 -root-mode 0755 -pf "$w/alpha4.pf" -pf "$w/overlay.pf" -noappend -no-progress -b 1M -comp zstd -Xcompression-level 5 -processors 1 -mem 128M
+for name in installer catalog.json;do
+    unsquashfs -processors 1 -cat "$w/airootfs.sfs" usr/lib/tensakios/"$name" |cmp - installer/"$name"
+done
+unsquashfs -processors 1 -cat "$w/airootfs.sfs" etc/calamares/branding/tensakios/tensaki.qml |cmp - installer/branding/tensakios/tensaki.qml
+for name in usr/bin/gnome-shell usr/bin/gnome-session usr/bin/gnome-control-center usr/bin/nautilus usr/bin/kgx usr/bin/fastfetch;do
+    unsquashfs -processors 1 -cat "$w/airootfs.sfs" "$name" | wc -c | awk '{if($1<1000)exit 1}'
+done
+unsquashfs -processors 1 -cat "$w/airootfs.sfs" usr/lib/calamares/modules/tensaki/libcalamares_viewmodule_tensaki.so | cmp - "$w/libcalamares_viewmodule_tensaki.so"
+tree="$w/iso"
+[[ ! -e "$tree" ]] || mv "$tree" "$tree.prev.$(date +%s)"
+mkdir "$tree"
+cp -a "$old/iso/boot" "$tree/"
+mkdir -p "$tree/tensakios/x86_64" "$tree/tensakios/repo"
+cp -a "$old/iso/tensakios/boot" "$tree/tensakios/"
+cp "$w/live-packages-next" "$tree/tensakios/pkglist.x86_64.txt"
+cp "$tree/tensakios/pkglist.x86_64.txt" $folder/Live-pkglist.x86_64.txt
+mkdir -p "$tree/tensakios/repo/testing"
+cp -a $folder/repository/testing/x86_64 "$tree/tensakios/repo/testing/"
+for f in "$old/iso"/*;do
+    case ${f##*/} in boot|tensakios) continue;; esac
+    cp -a "$f" "$tree/"
+done
+touch "$tree/boot/$uuid.uuid"
+for file in grub/grub.cfg grub/loopback.cfg syslinux/syslinux.cfg;do
+    sed -e 's/%INSTALL_DIR%/tensakios/g;s/%ARCH%/x86_64/g' -e "s/%ARCHISO_UUID%/$uuid/g" archiso/"$file" >"$tree/boot/$file"
+done
+grub-editenv "$tree/boot/grub/grubenv" set VERSION="$version" ARCHISO_LABEL="$label" ARCHISO_SEARCH_FILENAME="/boot/$uuid.uuid"
+cp "$tree/boot/grub/grubenv" "$tree/tensakios/grubenv"
+printf '%s\n' "$version" >"$tree/tensakios/version"
+ln "$w/airootfs.sfs" "$tree/tensakios/x86_64/airootfs.sfs"
+(cd "$tree/tensakios/x86_64"; sha512sum airootfs.sfs >airootfs.sha512)
+xorriso -no_rc -as mkisofs -iso-level 3 -full-iso9660-filenames -joliet -joliet-long -rational-rock \
+  -volid "$label" -appid "$app" -publisher tensakiOS --modification-date="$stamp" \
+  -eltorito-boot boot/syslinux/isolinux.bin -eltorito-catalog boot/syslinux/boot.cat \
+  -no-emul-boot -boot-load-size 4 -boot-info-table -isohybrid-mbr "$tree/boot/syslinux/isohdpfx.bin" \
+  --mbr-force-bootable -partition_offset 16 -append_partition 2 C12A7328-F81F-11D2-BA4B-00A0C93EC93B ".build/alpha/efiboot.img" \
+  -isohybrid-gpt-basdat -eltorito-alt-boot -e --interval:appended_partition_2:all:: -no-emul-boot \
+  -no-pad -output "$w/new.iso" "$tree/"
+mv -n "$w/new.iso" "$out"
+(cd "$folder"; sha256sum "${out##*/}" >"${out##*/}.sha256")

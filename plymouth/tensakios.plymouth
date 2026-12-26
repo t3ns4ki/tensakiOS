@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=tensakiOS
+Description=tensakiOS
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/tensakios
+ScriptFile=/usr/share/plymouth/themes/tensakios/tensakios.script

@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+pkgname=tensakios-fastfetch
+pkgver=0.1
+pkgrel=1
+pkgdesc='tensakiOS fastfetch'
+arch=('any')
+license=('GPL-3.0-or-later' 'MIT')
+depends=('tensakios-release' 'fastfetch' 'hyfetch' 'bash')
+makedepends=('python' 'patch')
+provides=('neofetch' 'neowofetch')
+conflicts=('neofetch' 'neowofetch')
+options=('!debug')
+package() {
+    python3 "$startdir/../../scripts/payload.py" "$pkgname" "$pkgdir"
+}

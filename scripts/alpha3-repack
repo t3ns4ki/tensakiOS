@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# Make a new ISO from the verified first GNOME snapshot, preserving the old images.
+set -euo pipefail
+cd "$(dirname "$(realpath "$0")")/.."
+w=$PWD/.build/a3
+tree=$w/iso
+old=out/tensakiOS-0.1-alpha3-x86_64.iso
+target=out/alpha3-gnome
+out=$target/${old##*/}
+root=$tree/tensakios/x86_64
+test -s "$old"
+test ! -e "$out"
+test ! -e "$w/fixed.iso"
+mkdir -p "$target" "$w/empty"
+test "$(stat -c %s "$old")" = 1482342400
+if [[ ! -s $w/fixed.sfs ]];then
+    echo "5c5f9670e2886d1b469645ce02bde139d7b30cdd60738bd28b510db6208ed3f4  $old" | sha256sum -c -
+    unsquashfs -processors 1 -data-queue 16 -frag-queue 8 -offset $((47519*2048)) -no-progress -pf - "$old" |
+        python3 -B scripts/alpha3-fix-stream.py |
+        mksquashfs "$w/empty" "$w/partial.sfs" -pf - -root-uid 0 -root-gid 0 -root-mode 0755 -noappend -no-progress -b 1M -comp zstd -Xcompression-level 5 -processors 1 -mem 120M
+    mv "$w/partial.sfs" "$w/fixed.sfs"
+fi
+unsquashfs -processors 1 -lln "$w/fixed.sfs" etc/profile.d/tensaki-live.sh | awk 'NR==1{if($2!="0/0" || $1!="drwxr-xr-x")exit 1}'
+for name in etc/profile.d/tensaki-live.sh usr/local/bin/tensaki-live-session usr/local/bin/tensaki-gnome-live;do
+    unsquashfs -processors 1 -cat "$w/fixed.sfs" "$name" |cmp - "archiso/airootfs/$name"
+done
+unsquashfs -processors 1 -cat "$w/fixed.sfs" usr/lib/tensakios/installer |cmp - installer/installer
+if [[ ! "$w/fixed.sfs" -ef "$root/airootfs.sfs" ]];then
+    ln -f "$w/fixed.sfs" "$root/airootfs.sfs"
+    (cd "$root"; sha512sum airootfs.sfs >airootfs.sha512)
+fi
+need=$(( $(stat -c %s "$w/fixed.sfs") + 300*1024*1024 ))
+if (( $(df --output=avail -B1 .|tail -1) < need )); then echo "Need $need available bytes for next stage";exit 2;fi
+xorriso -no_rc -as mkisofs -iso-level 3 -full-iso9660-filenames -joliet -joliet-long -rational-rock \
+  -volid TENSAKI_013 -appid 'tensakiOS 0.1 Alpha 3' -publisher tensakiOS --modification-date=2026121910150000 \
+  -eltorito-boot boot/syslinux/isolinux.bin -eltorito-catalog boot/syslinux/boot.cat \
+  -no-emul-boot -boot-load-size 4 -boot-info-table -isohybrid-mbr "$tree/boot/syslinux/isohdpfx.bin" \
+  --mbr-force-bootable -partition_offset 16 -append_partition 2 C12A7328-F81F-11D2-BA4B-00A0C93EC93B ".build/alpha/efiboot.img" \
+  -isohybrid-gpt-basdat -eltorito-alt-boot -e --interval:appended_partition_2:all:: -no-emul-boot \
+  -no-pad -output "$w/fixed.iso" "$tree/"
+mv -n "$w/fixed.iso" "$out"
+(cd "$target"; sha256sum "${out##*/}" >"${out##*/}.sha256")

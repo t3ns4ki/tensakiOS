@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+set -euo pipefail
+: "${SIGNER:?Set full signing fingerprint}"
+[[ $SIGNER =~ ^[0-9A-F]{40}$ ]] || exit 1
+channel=${1:-testing}
+[[ $channel = testing || $channel = stable ]] || exit 1
+[[ $channel != stable || ${LOCAL_SNAPSHOT:-} != 1 ]] || { echo 'Snapshot keys cannot publish stable repositories.'; exit 1; }
+dir="out/repository/$channel"
+mkdir -p "$dir" out/trust
+gpg --batch --armor --export-options export-minimal --export "$SIGNER" > out/trust/repo.asc
+[[ -s out/trust/repo.asc ]]
+printf '%s\n' "$SIGNER" > out/trust/signer
+printf '%s\n' "$channel" > out/trust/channel
+if [[ ${LOCAL_SNAPSHOT:-} = 1 ]]; then echo 'Local build key. Never publish.' >out/trust/local-only; fi
+work=$(mktemp -d "$dir/.build-XXXXXX")
+cp out/packages/*.pkg.tar.zst "$work/"
+for file in "$work"/*.pkg.tar.zst; do
+    gpg --batch --local-user "$SIGNER" --detach-sign "$file"
+done
+(
+ cd "$work"
+ repo-add --sign --key "$SIGNER" tensakios.db.tar.zst ./*.pkg.tar.zst
+ for ext in db files; do
+    test -L "tensakios.$ext" || ln -sf "tensakios.$ext.tar.zst" "tensakios.$ext"
+    test -L "tensakios.$ext.sig" || ln -sf "tensakios.$ext.tar.zst.sig" "tensakios.$ext.sig"
+ done
+)
+repository/verify "$work" "$SIGNER"
+# Replace the entire verified snapshot. Keep the previous one for rollback.
+if [[ -d "$dir/x86_64" ]]; then mv "$dir/x86_64" "$dir/previous-$(date +%s)"; fi
+mv "$work" "$dir/x86_64"

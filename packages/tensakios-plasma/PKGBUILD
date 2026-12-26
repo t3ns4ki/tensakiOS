@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+pkgname=tensakios-plasma
+pkgver=0.5
+pkgrel=1
+pkgdesc='tensakiOS plasma'
+arch=('any')
+license=('GPL-3.0-or-later')
+depends=('plasma-desktop' 'plasma-workspace' 'kwin' 'sddm' 'sddm-kcm' 'systemsettings' 'kscreen' 'kscreenlocker' 'powerdevil' 'bluedevil' 'breeze' 'breeze-gtk' 'ocean-sound-theme' 'plasma-systemmonitor' 'kdeplasma-addons' 'kmenuedit' 'polkit-kde-agent' 'spectacle' 'kwallet-pam' 'kde-cli-tools' 'plasma-integration' 'kinfocenter' 'discover' 'kio-extras' 'xorg-xwayland' 'plasma-nm' 'plasma-pa' 'kde-gtk-config' 'konsole' 'dolphin' 'kate' 'ark' 'breeze-icons' 'xdg-desktop-portal-kde' 'tensakios-settings')
+makedepends=('python' 'patch')
+options=('!debug')
+package() {
+    python3 "$startdir/../../scripts/payload.py" "$pkgname" "$pkgdir"
+}

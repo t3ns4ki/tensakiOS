@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+set -euo pipefail
+base=$PWD
+[[ -d .build/tools/usr/include/vulkan ]] && export C_INCLUDE_PATH="$PWD/.build/tools/usr/include${C_INCLUDE_PATH:+:$C_INCLUDE_PATH}"
+mkdir -p .build/downloads
+tmp=$(mktemp -d "$base/.build/logos-XXXXXXXX")
+echo "Sources and logs $tmp"
+export XDG_CACHE_HOME=$tmp/cache HOME=$tmp/home XDG_CONFIG_HOME=$tmp/home/.config XDG_CONFIG_DIRS=$tmp/home/.config XDG_DATA_DIRS=$tmp/home/data
+mkdir -p "$HOME" "$XDG_CONFIG_HOME" "$XDG_DATA_DIRS"
+source_tree() {
+ local owner=$1 name=$2 ref=$3 hash=$4
+ local file="$base/.build/downloads/$name-pinned.tar.gz"
+ if [[ ! -f $file ]];then
+   curl -qfsSL --proto '=https' --proto-redir '=https' --max-time 120 "https://codeload.github.com/$owner/$name/tar.gz/$ref" -o "$file"
+ fi
+ printf '%s  %s\n' "$hash" "$file" |sha256sum -c -
+ mkdir "$tmp/$name"
+ bsdtar -xf "$file" --strip-components=1 -C "$tmp/$name"
+ (
+  cd "$tmp/$name"
+  export GIT_CEILING_DIRECTORIES="$tmp"
+  git apply --check "$base/upstream/$name/tensakios.patch"
+  git apply "$base/upstream/$name/tensakios.patch"
+ )
+}
+source_tree fastfetch-cli fastfetch dbd4b3d00026f34b00735064a8cfaa8b718b1911 1d6f9e732c18eef5abf0405f68024ce161b35db35c1eace403d1b8e474b7b9db
+source_tree hykilpikonna hyfetch c2fe920cb57c52bcf347f6ab8b0d90c127013f46 0043f07d9db9b923fcb82c43dd1d976c59430939c5208b6c656d121dba332ef4
+bash -n "$tmp/hyfetch/neofetch"
+bash "$tmp/hyfetch/neofetch" --config none --ascii_distro tensakios --stdout=off --logo >"$tmp/neo"
+grep -qF '@@@@@@@@@@' "$tmp/neo"
+if command -v shellcheck >/dev/null; then
+    shellcheck "$tmp/hyfetch/neofetch"
+else
+    echo "ShellCheck unavailable. Run it before submitting the HyFetch patch." >&2
+fi
+cmake -S "$tmp/fastfetch" -B "$tmp/build" -GNinja -DBUILD_TESTS=On \
+    -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS_RELEASE="-O0 -DNDEBUG" \
+    -DENABLE_LTO=OFF -DENABLE_OPENCL=OFF
+cmake --build "$tmp/build" --parallel "${JOBS:-1}"
+"$tmp/build/fastfetch" --list-logos >"$tmp/list"
+grep -i tensakios "$tmp/list"
+"$tmp/build/fastfetch" --pipe false -l tensakios -s kernel >"$tmp/fastfetch.out"
+grep -qF '@@@@@@@@@@' "$tmp/fastfetch.out"
+ctest --test-dir "$tmp/build" --output-on-failure
+FASTFETCH_PATCHED="$tmp/build/fastfetch" python3 -B tests/test_fetch.py -v

@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Wrap the original unmodified paths. GNOME's overview and the system theme
+# may have opposite brightness, so keep an opaque, contrasting surface.
+set -euo pipefail
+cd "$(dirname "$(realpath "$0")")/.."
+dest=${1:?package staging directory required}
+[[ $dest == /* && $dest != / && $dest != /usr* ]]
+for mode in light dark; do
+    if [[ $mode == light ]]; then
+        symbol=black surface='#fafafa' outline='#868686'
+    else
+        symbol=white surface='#171717' outline='#909090'
+    fi
+    name=tensakios-$mode
+    svg="$dest/usr/share/icons/hicolor/scalable/apps/$name.svg"
+    mkdir -p "${svg%/*}"
+    {
+        echo '<svg xmlns="http://www.w3.org/2000/svg" width="288" height="288" viewBox="-1 -7.5 288 288">'
+        printf '<circle cx="143" cy="136.5" r="140" fill="%s" stroke="%s" stroke-width="6"/>\n' "$surface" "$outline"
+        tail -n +2 "branding/symbol-$symbol.svg"
+    } >"$svg"
+    for size in 16 24 32 48 64 96 128 192 256 512; do
+        d="$dest/usr/share/icons/hicolor/${size}x${size}/apps"
+        mkdir -p "$d"
+        rsvg-convert -w "$size" -h "$size" -o "$d/$name.png" "$svg"
+    done
+done

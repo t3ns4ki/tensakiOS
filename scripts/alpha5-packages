@@ -1,0 +1,24 @@
+#!/usr/bin/bash
+set -euo pipefail
+cd "$(dirname "$(realpath "$0")")/.."
+w=$PWD/.build/a5/sign
+mkdir -p "$w/out/packages" out/alpha5-next
+[[ -e "$w/repository" ]] || ln -s "$PWD/repository" "$w/repository"
+prior=F9C3D496DBCA84B7F825BBCF77D37840E382D742
+repository/verify out/alpha4/repository/testing/x86_64 "$prior" out/alpha4/trust/repo.asc
+for file in "$PWD"/out/alpha4/repository/testing/x86_64/*.pkg.tar.zst; do
+  case ${file##*/} in
+    quickshell-git-*|caelestia-shell-*|tensakios-release-*|tensakios-settings-*|tensakios-gnome-*|tensakios-plasma-*|tensakios-caelestia-*|tensakios-hyprland-*|tensakios-welcome-*) continue;;
+  esac
+  cp "$file" "$w/out/packages/"
+done
+export BUILD_PACMAN_DB="$PWD/.build/a5/parent/var/lib/pacman" PACMAN="$PWD/scripts/package-info"
+test -s "$BUILD_PACMAN_DB/local/ALPM_DB_VERSION"
+export TENSAKIOS_PKGDEST="$w/out/packages"
+if (( $# ));then scripts/packages "$@";else
+  scripts/packages packages/{quickshell-git,caelestia-shell} packages/tensakios-{release,settings,gnome,plasma,caelestia,hyprland,welcome}
+fi
+python3 -B scripts/alpha4-metadata.py "$w/out/packages"
+test "$(find "$w/out/packages" -name '*.pkg.tar.zst' | wc -l)" -eq 22
+bsdtar -tvf "$w/out/packages"/quickshell-git-*.zst | grep -F 'usr/bin/qs -> quickshell'
+bsdtar -tf "$w/out/packages"/caelestia-shell-*.zst | grep -F '/tensaki/TensakiShelf.qml'

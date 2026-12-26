@@ -1,0 +1,6 @@
+* {font: 14px "DejaVu Sans";border:none;min-height:0;}
+window#waybar {color:#eee;background:#151515;border-radius:18px;}
+#workspaces button {padding:0 9px; color:#ccc;border-radius:16px;}
+#workspaces button.active {background:#f6f6f6;color:#141414;}
+#custom-menu {margin-left:16px;font-weight:bold;}
+#custom-power {margin-right:16px;}

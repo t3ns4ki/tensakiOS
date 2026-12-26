@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# Render the upstream build in isolated labwc, hiding all local logo overrides.
+set -euo pipefail
+root=$(realpath -e "${1:?supply a staged tensakiOS root}")
+bin=$(realpath -e "${2:?supply the patched fastfetch binary}")
+[[ "$root" != / && -x "$bin" ]]
+cmp packages/tensakios-release/os-release "$root/etc/os-release"
+mkdir -p .build
+out=$(mktemp -d "$PWD/.build/fetch-shots-XXXXXXXX")
+echo "$out"
+sed '/^test:/d' "$root/etc/passwd" >"$out/passwd"
+printf 'test:x:%s:%s::/home/test:/bin/bash\n' "$(id -u)" "$(id -g)" >>"$out/passwd"
+tr -d '-' </proc/sys/kernel/random/uuid >"$out/machine-id"
+cat >"$out/command" <<'END'
+#!/usr/bin/bash
+set -e
+test ! -e /etc/xdg/fastfetch/config.jsonc
+test ! -e /usr/share/fastfetch/logos/tensakios
+args=()
+if [[ $1 == light ]]; then args=(-l tensakios);fi
+printf '$ fastfetch '
+printf '%s ' "${args[@]}" -s os:wm:packages:terminal
+printf '\n\n'
+fastfetch "${args[@]}" -s os:wm:packages:terminal
+touch /tmp/ready-"$1"
+sleep 20
+END
+cat >"$out/render" <<'END'
+#!/usr/bin/bash
+set -eu
+trap 'labwc -e' EXIT
+for variant in dark light; do
+    bg=151515 fg=f5f5f5
+    if [[ $variant == light ]]; then bg=f5f5f5 fg=151515; fi
+    printf '[main]\nfont=DejaVu Sans Mono:size=13\ninitial-window-size-chars=74x21\npad=26x22\n[colors-dark]\nbackground=%s\nforeground=%s\n[colors-light]\nbackground=%s\nforeground=%s\n' "$bg" "$fg" "$bg" "$fg" >/tmp/config
+    foot -c /tmp/config -T "tensakiOS · Fastfetch" -- bash /tmp/shots/command "$variant" &
+    pid=$!
+    for i in {1..60};do
+        [[ ! -e /tmp/ready-$variant ]] || break
+        sleep .3
+    done
+    test -e /tmp/ready-$variant
+    sleep 1
+    /tmp/shots/grim /tmp/shots/"$variant".png
+    kill "$pid"
+    wait "$pid" || :
+    sleep .5
+done
+END
+chmod 755 "$out/render"
+timeout 90 bwrap --unshare-all --ro-bind "$root" / --ro-bind "$out/passwd" /etc/passwd \
+  --ro-bind "$out/machine-id" /etc/machine-id --dev /dev --proc /proc --tmpfs /tmp \
+  --tmpfs /usr/share/fastfetch/logos --tmpfs /etc/xdg/fastfetch --ro-bind "$bin" /usr/bin/fastfetch \
+  --bind "$out" /tmp/shots --ro-bind "$(command -v grim)" /tmp/shots/grim --tmpfs /run \
+  --tmpfs /home --dir /home/test --clearenv --setenv HOME /home/test --setenv XDG_RUNTIME_DIR /tmp \
+  --setenv WLR_BACKENDS headless --setenv WLR_HEADLESS_OUTPUTS 1 --setenv WLR_RENDERER pixman \
+  --setenv PATH /usr/bin --setenv LANG en_US.UTF-8 --setenv USER test --chdir /home/test \
+  /usr/bin/bash -c 'mkdir /tmp/lab; touch /tmp/lab/autostart; dbus-run-session -- labwc -C /tmp/lab -s /tmp/shots/render'
+test -s "$out/dark.png" && test -s "$out/light.png"

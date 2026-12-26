@@ -1,0 +1,27 @@
+Window.SetBackgroundTopColor(0.055,0.047,0.071);
+Window.SetBackgroundBottomColor(0,0,0);
+source=Image("logo.png");
+w=Window.GetWidth()*0.29;
+if (w > 400) w=400;
+h=w*source.GetHeight()/source.GetWidth();
+logo=Sprite(source.Scale(w,h));
+logo.SetX((Window.GetWidth()-w)/2);
+logo.SetY((Window.GetHeight()-h)/2);
+for (i=0;i<24;i++) frames[i]=Image("frame-"+i+".png");
+shape=Sprite(frames[0]);
+shape.SetX(Window.GetWidth()/2-16);
+shape.SetY(Window.GetHeight()*0.70);
+tick=0;
+fun refresh() {
+    shape.SetImage(frames[Math.Int(tick/4)%24]);
+    tick++;
+}
+fun message(text) {
+    line=Image.Text(text,1,1,1);
+    note.SetImage(line);
+    note.SetX((Window.GetWidth()-line.GetWidth())/2);
+    note.SetY(Window.GetHeight()*0.90);
+}
+note=Sprite();
+Plymouth.SetRefreshFunction(refresh);
+Plymouth.SetDisplayMessageFunction(message);

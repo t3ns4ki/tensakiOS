@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Copy only allow-listed installer files, public trust data and repository records.
+set -euo pipefail
+root=$(realpath -e "${1:?staging root}")
+iso=$(realpath -e "${2:?ISO directory}")
+[[ $root = "$PWD/.build/"* && $iso = "$PWD/.build/"* && "$root" != "$iso" ]]
+read -r channel < out/trust/channel
+[[ $channel == testing || $channel == stable ]]
+repo=out/repository/$channel/x86_64
+repository/verify "$repo" "${SIGNER:?trusted signer}"
+scripts/stage-installer "$root"
+mkdir -p "$iso/tensakios/repo/$channel" "$root"/{etc/tensakios,usr/share/tensakios/trust,var/lib/tensakios}
+cp -a "$repo" "$iso/tensakios/repo/$channel/"
+ln -sfnT /run/archiso/bootmnt/tensakios/repo "$root/var/lib/tensakios/repo"
+cp out/trust/{repo.asc,signer,channel} "$root/usr/share/tensakios/trust/"
+if [[ -f out/trust/local-only ]]; then cp out/trust/local-only "$root/usr/share/tensakios/trust/"; fi
+cat archiso/pacman.conf > "$root/etc/tensakios/installer.conf"
+cat >> "$root/etc/tensakios/installer.conf" <<END
+[tensakios]
+SigLevel = Required DatabaseRequired TrustedOnly
+Server = file:///var/lib/tensakios/repo/$channel/\$arch
+END
+trust=$root/usr/share/tensakios/trust
+sed -n 's/^iso_version=//p' archiso/profiledef.sh > "$trust/image"
+if [[ -n ${TENSAKIOS_GITHUB:-} ]]; then
+    python3 -B repository/github.py configure "$trust"
+fi
+sed -n 's/^PRETTY_NAME="\(.*\)"$/\1 · Live/p' archiso/live-release >"$root/etc/issue"

@@ -1,0 +1,16 @@
+# Generated from scripts/components.py. Build inputs are locked in scripts/sources.lock.
+pkgname=qt6-m3shapes-git
+pkgver=r1.g8a6fe89
+pkgrel=1
+pkgdesc='qt6-m3shapes-git for the tensakiOS Caelestia session'
+arch=('x86_64')
+license=('Apache-2.0')
+depends=('qt6-base' 'qt6-declarative')
+provides=('qt6-m3shapes')
+conflicts=('qt6-m3shapes')
+options=('!debug')
+package() {
+    local tree="$startdir/../../.build"
+    cp -a "$tree/m3root/." "$pkgdir/"
+    install -Dm644 "$tree/m3shapes-HEAD/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

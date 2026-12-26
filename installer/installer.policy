@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<policyconfig>
+ <action id="org.tensakios.install">
+  <description>Install tensakiOS from the live session</description>
+  <message>Install tensakiOS on the confirmed disk</message>
+  <defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>no</allow_active></defaults>
+  <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/tensakios/installer</annotate>
+  <annotate key="org.freedesktop.policykit.exec.argv1">--apply</annotate>
+ </action>
+ <action id="org.tensakios.prepare">
+  <description>Check clock and initialize the Live package keyring</description>
+  <message>Prepare the verified repositories</message>
+  <defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>no</allow_active></defaults>
+  <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/tensakios/installer</annotate>
+  <annotate key="org.freedesktop.policykit.exec.argv1">--prepare</annotate>
+ </action>
+</policyconfig>

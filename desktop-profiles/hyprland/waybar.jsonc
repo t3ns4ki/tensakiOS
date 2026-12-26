@@ -1,0 +1,67 @@
+{
+  "layer": "top",
+  "height": 32,
+  "margin": 6,
+  "spacing": 13,
+  "modules-left": [
+    "custom/menu",
+    "hyprland/workspaces",
+    "custom/files",
+    "custom/settings"
+  ],
+  "modules-center": [
+    "clock"
+  ],
+  "modules-right": [
+    "tray",
+    "network",
+    "custom/brightness",
+    "wireplumber",
+    "battery",
+    "custom/power"
+  ],
+  "custom/menu": {
+    "format": "tensakiOS",
+    "on-click": "fuzzel",
+    "on-click-right": "tensaki-settings"
+  },
+  "network": {
+    "format-wifi": "{essid} · {signalStrength}%",
+    "format-ethernet": "LAN",
+    "format-disconnected": "—",
+    "on-click": "nm-connection-editor",
+    "on-click-right": "blueman-manager"
+  },
+  "clock": {
+    "format": "{:%a  %d %b  ·  %H:%M}"
+  },
+  "wireplumber": {
+    "format": "♪ {volume}%",
+    "format-muted": "—",
+    "on-click": "pavucontrol",
+    "on-click-right": "wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle"
+  },
+  "battery": {
+    "format": "{capacity}%"
+  },
+  "custom/power": {
+    "format": "⏻",
+    "on-click": "tensaki-power"
+  },
+  "custom/files": {
+    "format": "▢",
+    "tooltip-format": "Thunar",
+    "on-click": "thunar"
+  },
+  "custom/settings": {
+    "format": "⚙",
+    "tooltip-format": "tensaki Settings",
+    "on-click": "tensaki-settings"
+  },
+  "custom/brightness": {
+    "format": "☀",
+    "on-scroll-up": "brightnessctl set 5%+",
+    "on-scroll-down": "brightnessctl set 5%-",
+    "on-click": "tensaki-settings"
+  }
+}

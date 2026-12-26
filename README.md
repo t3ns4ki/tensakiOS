@@ -1,16 +1,17 @@
-# tensakiOS
+# tensakiOS 0.5 Beta
 
-Публичный канал обновлений tensakiOS для x86_64. Проект основан на Arch Linux и использует модель rolling release.
+Экспериментальная система для x86_64 на основе Arch Linux. В Live-системе используется GNOME. Установщик предлагает GNOME, Plasma, Hyprland Pure и Hyprland с Caelestia, а также ядра Linux, LTS и Zen.
 
-**Канал готовится к запуску.** Публичных ISO и подписанных каналов сейчас нет. Настройка pacman станет доступна после выпуска первого проверенного комплекта.
+**Предварительная версия.** Проверка новой сборки продолжается. Для тестов используйте отдельную виртуальную машину и пустой виртуальный диск. Установка требует сети. Форматирование уничтожает данные выбранного раздела.
 
 ## Обновления
 
-- В [Releases](https://github.com/t3ns4ki/tensakiOS/releases) будут храниться отдельные версии Live ISO, их контрольные суммы и подписи.
-- Приложение tensaki Update проверяет выпуски через GitHub и показывает доступные образы. Уведомления при входе включаются по желанию.
-- Установленная система с подключённым каналом будет обновляться командой `sudo pacman -Syu`. Новая установка для этого не потребуется.
-- Канал testing предназначен для предварительных выпусков. Канал stable предназначен для стабильных выпусков.
+[Tensaki Update](apps/releases.py) проверяет [выпуски ISO](https://github.com/t3ns4ki/tensakiOS/releases). Обновление установленной системы запускается отдельно через полное обновление pacman. Канал предварительных пакетов — `pacman-testing`. Для базы и пакетов обязательны подписи. Стабильный канал эта версия не меняет.
 
-[Руководство по обновлениям](docs/GITHUB.md) · [Лицензия кода](LICENSE)
+Сверяйте SHA256 образа и подпись SHA256SUMS. Отпечаток ключа testing — `F9C3 D496 DBCA 84B7 F825 BBCF 77D3 7840 E382 D742`. Перед первым импортом подтвердите отпечаток по независимому доверенному источнику.
 
-This repository hosts the update tooling for tensakiOS, an Arch-based rolling distribution. No installation images or production package channels are available yet. Check the signed release manifest against an independently verified signing key before using any future image.
+## Разработка
+
+Исходники приложений находятся в [apps](apps), установщика — в [installer](installer), пакетов — в [packages](packages). Сборка Beta использует локальный архив предыдущего Live-образа и подписанные пакеты. Архив сборочной среды и ключи подписи в репозитории отсутствуют.
+
+Запуск локальных тестов без виртуальной машины — `python3 -B -m unittest discover -s tests`. Для проверки изображений нужен Pillow. [Лицензии сторонних компонентов](THIRD_PARTY_LICENSES.md).

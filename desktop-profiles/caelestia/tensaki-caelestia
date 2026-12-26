@@ -1,0 +1,8 @@
+#!/bin/sh
+# Keep one shell per session. Preserve a useful log if the GPU or a plugin fails.
+set -eu
+umask 077
+log="${XDG_STATE_HOME:-$HOME/.local/state}/tensakios"
+mkdir -p "$log"
+if [ -f "$log/caelestia.log" ]; then mv -f "$log/caelestia.log" "$log/caelestia.previous.log"; fi
+exec /usr/bin/qs -c caelestia -n >>"$log/caelestia.log" 2>&1

@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+set -euo pipefail
+[[ $EUID != 0 ]] || exit 1
+jobs=${JOBS:-1}
+[[ $jobs =~ ^[1-9][0-9]*$ ]]
+export CMAKE_BUILD_PARALLEL_LEVEL=$jobs
+export CXXFLAGS="${CXXFLAGS:-} -ffile-prefix-map=$PWD=/usr/src/tensakios"
+scripts/sources
+mkdir -p .build/m3shapes-HEAD
+cp -a .build/m3shapes-8a6fe8961749887d677700b6508e0c9249968b7e/. .build/m3shapes-HEAD/
+src=.build/calamares-3.3.14
+mkdir -p "$src/src/modules/tensaki"
+cp installer/module/* "$src/src/modules/tensaki/"
+scripts/configure-calamares.sh "$src" .build/cbuild
+cmake --build .build/cbuild
+DESTDIR="$PWD/.build/calroot" cmake --install .build/cbuild
+test -s .build/calroot/usr/lib/calamares/modules/tensaki/libcalamares_viewmodule_tensaki.so
+meson setup .build/cavabuild .build/cava-1.0.0 --prefix /usr --libdir lib -Dcava_font=false -Dauto_features=disabled
+ninja -C .build/cavabuild -j "$jobs"
+DESTDIR="$PWD/.build/cavaroot" meson install -C .build/cavabuild
+export PKG_CONFIG_PATH="$PWD/.build/cavaroot/usr/lib/pkgconfig"
+mkdir -p .build/pc
+sed "s|=/usr|=$PWD/.build/cavaroot/usr|g" "$PKG_CONFIG_PATH/libcava.pc" >.build/pc/libcava.pc
+export PKG_CONFIG_PATH="$PWD/.build/pc"
+export CPLUS_INCLUDE_PATH="$PWD/.build/cavaroot/usr/include"
+export LD_LIBRARY_PATH="$PWD/.build/cavaroot/usr/lib"
+native() {
+  local src=$1 build=$2 dest=$3
+  shift 3
+  cmake -S ".build/$src" -B ".build/$build" -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_BUILD_TYPE=Release -DCMAKE_AUTOGEN_PARALLEL=1 "$@"
+  cmake --build ".build/$build"
+  DESTDIR="$PWD/.build/$dest" cmake --install ".build/$build"
+}
+native caelestia-shell-v2.6.0 csbuilddir csroot -DVERSION=2.6.0 -DGIT_REVISION="$(cat .build/caelestia-shell-v2.6.0/REVISION)" -DINSTALL_QSCONFDIR=/etc/xdg/quickshell/caelestia -DDISTRIBUTOR=tensakiOS
+native m3shapes-HEAD m3build m3root
+native quickshell qbuild qsroot -DINSTALL_QML_PREFIX=lib/qt6/qml -DDISTRIBUTOR=tensakiOS -DGIT_REVISION=9b0f339b19057f4731bf3b48293307d7ef241671
+(
+ cd .build/materialyoucolor-python-3.0.4
+ g++ -shared -std=c++17 -fPIC -O1 $(python3-config --includes) materialyoucolor/quantize/*.cc -o materialyoucolor/quantize/celebi"$(python3-config --extension-suffix)"
+)
+scripts/python-components

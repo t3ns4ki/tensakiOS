@@ -1,0 +1,9 @@
+#!/bin/sh
+[ "$(id -u)" != 0 ] && [ -d /run/archiso/bootmnt ] || exit 1
+export QT_STYLE_OVERRIDE=Fusion QT_QUICK_CONTROLS_STYLE=Material QT_QUICK_CONTROLS_MATERIAL_THEME=Dark
+umask 077
+mkdir -p "$HOME/Diagnostics"
+if command -v gnome-session-inhibit >/dev/null && [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ] && gdbus call --session --dest org.gnome.SessionManager --object-path /org/gnome/SessionManager --method org.gnome.SessionManager.IsInhibited 4 >/dev/null 2>&1; then
+    exec gnome-session-inhibit --inhibit suspend:idle --reason "Installing tensakiOS" calamares >>"$HOME/Diagnostics/calamares.log" 2>&1
+fi
+exec calamares >>"$HOME/Diagnostics/calamares.log" 2>&1

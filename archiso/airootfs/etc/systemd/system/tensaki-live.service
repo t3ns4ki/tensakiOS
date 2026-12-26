@@ -1,0 +1,11 @@
+[Unit]
+Description=tensakiOS Live repository configuration
+After=local-fs.target
+Before=getty@tty1.service
+[Service]
+Type=oneshot
+TimeoutStartSec=15s
+RemainAfterExit=yes
+ExecStart=/usr/local/bin/tensaki-live-init
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,7 @@
+{
+  "uuid": "tensaki-icons@tensakios",
+  "name": "tensakiOS",
+  "description": "Refresh cached tensakiOS icons in the GNOME dash when the colour scheme changes.",
+  "shell-version": ["51"],
+  "version": 1
+}

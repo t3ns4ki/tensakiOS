@@ -1,0 +1,17 @@
+#!/usr/bin/bash
+set -euo pipefail
+cd "$(dirname "$(realpath "$0")")/.."
+base=$PWD
+w=$base/.build/a4/sign
+mkdir -p "$w/out/packages" out/alpha4
+[[ -e "$w/repository" ]] || ln -s "$PWD/repository" "$w/repository"
+read -r prior < out/alpha3/trust/signer
+repository/verify out/alpha3/repository/testing/x86_64 "$prior" out/alpha3/trust/repo.asc
+for file in "$base"/out/alpha3/repository/testing/x86_64/*.pkg.tar.zst; do
+  [[ ${file##*/} == tensakios-release-* ]] && continue
+  cp "$file" "$w/out/packages/"
+done
+export BUILD_PACMAN_DB="$PWD/.build/a4/parent/var/lib/pacman" PACMAN="$PWD/scripts/package-info"
+test -s "$BUILD_PACMAN_DB/local/ALPM_DB_VERSION"
+TENSAKIOS_PKGDEST="$w/out/packages" scripts/packages packages/tensakios-release
+python3 -B scripts/alpha4-metadata.py

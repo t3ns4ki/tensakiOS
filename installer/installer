@@ -1,0 +1,552 @@
+#!/usr/bin/python3 -I
+"""Online installation helper. Never run the GUI with elevated privileges."""
+import json,os,re,sys,subprocess as sp,shutil,tempfile,time,stat
+from pathlib import Path as P
+C=json.loads(P(__file__).with_name('catalog.json').read_text())
+REPO=P('/var/lib/tensakios/repo')
+CONF='/etc/tensakios/installer.conf'
+TRUST=P('/usr/share/tensakios/trust')
+RESERVED={'root','live','nobody','gdm','greeter','sddm','plasmalogin','polkitd','dbus','avahi','alpm','flatpak','http','ftp','mail','bin','daemon'}
+def require(ok,why):
+    if not ok:raise ValueError(why)
+def transaction(argv,env,total):
+    # Non-TTY pacman prints one download and one install line per package.
+    # Count distinct events. Never parse a package name as a command.
+    downloads=set()
+    installed=set()
+    last=18
+    tail=''
+    with sp.Popen(argv,umask=0o022,env=env,stdin=sp.DEVNULL,stdout=sp.PIPE,
+                  stderr=sp.STDOUT,text=True,errors='replace') as proc:
+        for raw in proc.stdout:
+            tail=(tail+raw)[-1600:]
+            line=raw.strip()
+            match=re.fullmatch(r'(\S+) downloading\.{3}',line)
+            if match:downloads.add(match[1])
+            match=re.fullmatch(r'(?:installing|upgrading) (\S+)\.{3}',line)
+            if match:installed.add(match[1])
+            value=(42+min(21,21*len(installed)//total) if installed else
+                   18+min(23,23*len(downloads)//total))
+            if value>last:
+                step(value/100)
+                last=value
+        return sp.CompletedProcess(argv,proc.wait(),'',tail)
+
+def refresh(tmp):
+    for attempt in range(3):
+        try:
+            return command('pacman','--config',CONF,'--dbpath',tmp,'-Sy','--noconfirm')
+        except RuntimeError as err:
+            if attempt==2 or not re.search('failed retrieving file|Could not resolve|timed out|Connection reset',str(err),re.I):raise
+            trace('Retrying mirror access before partitioning')
+            time.sleep(2**attempt)
+
+def prevent_sleep():
+    # The returned FD owns the logind inhibitor until the install finishes.
+    from gi.repository import Gio,GLib
+    bus=Gio.bus_get_sync(Gio.BusType.SYSTEM,None)
+    result,fds=bus.call_with_unix_fd_list_sync('org.freedesktop.login1','/org/freedesktop/login1',
+        'org.freedesktop.login1.Manager','Inhibit',GLib.Variant('(ssss)',
+        ('sleep:idle','tensakiOS','Installing system','block')),GLib.VariantType.new('(h)'),
+        Gio.DBusCallFlags.NONE,5000,None,None)
+    return fds.get(result.unpack()[0])
+
+def command(*args,data=None,total=None):
+    # pacstrap -K can start gpg-agent before pacman's own PID namespace.
+    # Keep these transient agents and API mounts inside the lifetime of the tool.
+    isolated=args[0] in ('pacstrap','arch-chroot')
+    argv=('unshare','--mount','--propagation','private','--pid','--fork','--mount-proc','--',*args) if isolated else args
+    env={'LANG':'C.UTF-8','PATH':'/usr/bin:/usr/sbin','HOME':'/root' if os.geteuid()==0 else '/tmp'}
+    if total:
+        result=transaction(argv,env,total)
+    else:
+        # Never interrupt partitioning, filesystems or a package commit.
+        timeout={'pacman':300,'pacman-key':90,'systemctl':180,'findmnt':20,'lsblk':30}.get(args[0])
+        try:
+            result=sp.run(argv,umask=0o022 if isolated else -1,text=True,input=data,stdout=sp.PIPE,
+                          stderr=sp.PIPE,check=False,env=env,timeout=timeout)
+        except sp.TimeoutExpired:
+            raise RuntimeError(f'{args[0]} timed out. Check network, time and device availability.') from None
+    if result.returncode:
+        hint={'pacman':'Check internet, clock, package signatures and mirror availability.',
+              'pacstrap':'Check connection, free disk space and package signatures.',
+              'grub-install':'Check firmware mode, EFI mount and firmware write permissions.',
+              'sfdisk':'The device may be busy. Do not disconnect the Live USB.',
+              'mount':'Check filesystem, available partitions and mount points.'}.get(args[0],'')
+        detail=result.stderr[-900:] if data is None else ''
+        raise RuntimeError(f'{args[0]} ({result.returncode}) {hint} {detail}')
+    return result.stdout.strip()
+def inventory():
+    # Require the real boot medium and identify all its backing disks, including a Ventoy mapping.
+    medium=command('findmnt','-nro','MAJ:MIN','--mountpoint','/run/archiso/bootmnt')
+    require(re.fullmatch(r'[0-9]+:[0-9]+',medium),'Cannot verify Live media. Disk changes blocked.')
+    raw=command('lsblk','--tree','--bytes','--json','--paths','--output',
+                'NAME,PATH,TYPE,RO,RM,TRAN,SIZE,FSTYPE,PTTYPE,PARTTYPE,UUID,PARTUUID,MAJ:MIN,MOUNTPOINTS,MODEL,SERIAL,WWN,START')
+    nodes=json.loads(raw)['blockdevices']
+    def contains(n):
+        return (n['maj:min']==medium or any(contains(c) for c in n.get('children',[])))
+    require(any(contains(d) for d in nodes),'Cannot locate Live media. Disk changes blocked.')
+    for disk in nodes:
+        disk['live']=contains(disk)
+    return nodes
+
+def unused(node):
+    return (not node['ro'] and not any(node['mountpoints'] or []) and
+            all(ch['type']=='part' and unused(ch) for ch in node.get('children',[])))
+
+def blocked(disk):
+    if disk.get('live') or disk.get('rm') or disk.get('tran')=='usb':return 'Live / USB'
+    if not unused(disk):return 'mounted / active / read-only'
+    if disk['size']<24*2**30:return '< 24 GiB'
+    if not re.fullmatch('/dev/(?:[sv]d[a-z]+|nvme[0-9]+n[0-9]+|mmcblk[0-9]+)',disk['path']):return 'unsupported'
+    if disk['pttype'] not in (None,'gpt','dos'):return 'unknown partition table'
+    if any(p.get('fstype') in ('linux_raid_member','LVM2_member','zfs_member','isw_raid_member')
+           for p in [disk,*disk.get('children',[])]):return 'RAID / LVM / ZFS'
+    return ''
+
+def timezones():
+    return {'UTC'}|{line.split('\t')[2] for line in P('/usr/share/zoneinfo/zone.tab').read_text().splitlines() if line and not line.startswith('#')}
+
+def layouts(nodes,efi,mode=None):
+    # No implicit destructive default. The old API admits empty disks and reusable partitions only.
+    require(mode in (None,'blank','manual','erase'),'Invalid storage mode')
+    choices={}
+    for disk in nodes:
+        if disk['type']!='disk' or blocked(disk):continue
+        parts=disk.get('children',[])
+        if mode=='erase':
+            choices[disk['path']]=(disk,disk,None)
+            continue
+        if mode in (None,'blank') and not parts and not disk['pttype'] and not disk['fstype']:
+            choices[disk['path']]=(disk,disk,None)
+        if mode=='blank' or disk['pttype'] not in ('gpt','dos'):continue
+        if not efi and disk['pttype']=='gpt' and not any(
+            (p['parttype'] or '').lower()=='21686148-6449-6e6f-744e-656564454649' and
+            p['size']>=1024**2 and not p['fstype'] for p in parts):continue
+        esps=[p for p in parts if p['type']=='part' and p['fstype']=='vfat' and
+              (p['parttype'] or '').lower() in ('c12a7328-f81f-11d2-ba4b-00a0c93ec93b','0xef') and not p.get('children')]
+        for p in parts:
+            if p['type']!='part' or p.get('children') or p['size']<24*2**30:continue
+            if p['fstype']=='crypto_LUKS':
+                if mode!='manual':continue
+            elif p['fstype'] not in (None,'ext4','btrfs','xfs'):continue
+            elif (p['parttype'] or '').lower() not in ('0fc63daf-8483-4772-8e79-3d69d8477de4','4f68bce3-e8cd-4db1-96e7-fbcaf984b709','0x83'):continue
+            if efi:
+                for esp in esps:
+                    if esp is not p:choices[p['path']+' + '+esp['path']]=(disk,p,esp)
+            elif mode=='manual':
+                choices[p['path']]=(disk,p,None)
+    return choices
+
+def disk_details(nodes):
+    lines=[]
+    for d in nodes:
+        if d['type']!='disk':continue
+        lines.append(f"{d['path']} · {d['size']/2**30:.1f} GiB · {d['pttype'] or '—'} · {d['model'] or ''} "+blocked(d))
+        lines.extend(f"  {p['path']} · {p['size']/2**30:.1f} GiB · {p['fstype'] or '—'}" for p in d.get('children',[]))
+    return '\n'.join(lines)
+
+def graphics():
+    try:lines=command('lspci','-nn').splitlines()
+    except (RuntimeError,OSError):return [],False
+    cards=[s.split(' ',1)[-1] for s in lines if re.search(r'\[03(?:00|02|80)\]',s)]
+    # Recommend the open module only for recognized Turing and later families.
+    supported=any('[10de:' in s and re.search(r'\b(?:TU|GA|AD|GH|GB|GVB)\d{3}\b|\bRTX [2-5]\d{3}\b',s) for s in cards)
+    return cards,supported
+
+def choices_for(values,allowed,label):
+    require(type(values) is list and 0<len(values)<=len(allowed)
+            and all(type(v) is str and v in allowed for v in values)
+            and len(set(values))==len(values),'Invalid or empty '+label)
+    return [key for key in allowed if key in values]
+
+def kernels_for(req):
+    values=req['kernel']
+    # Old plan clients sent "both" to mean exactly the two original kernels.
+    if isinstance(values,str):values=['linux','linux-lts'] if values=='both' else [values]
+    return choices_for(values,C['kernel'],'kernel selection')
+
+def desktops_for(req):
+    main=req['profiles']
+    selected=choices_for(req.get('desktops',[main]),C['profiles'],'desktop selection')
+    require(main in selected,'Select an installed desktop for the first login')
+    return selected
+
+def login_for(req):
+    selected=desktops_for(req)
+    if len(selected)==1:
+        allowed=[C['profiles'][selected[0]]['service']]
+    else:
+        # GDM depends on GNOME Shell. With only the two Hyprland sessions,
+        # SDDM supplies a graphical session picker without adding GNOME.
+        allowed=[C['profiles'][k]['service'] for k in ('gnome','plasma') if k in selected] or ['sddm']
+    preferred=C['profiles'][req['profiles']]['service']
+    login=req.get('login',preferred if preferred in allowed else allowed[0])
+    require(login in allowed,'Unavailable login screen')
+    return login
+
+def session_id(profile):
+    return 'tensakios-'+profile if profile in ('hyprland','caelestia') else profile
+
+def packages(req):
+    for key in ('theme','performance','locale','keymap','fs','profiles'):
+        require(isinstance(req[key],str) and req[key] in C[key],'Invalid option '+key)
+    require(type(req.get('autologin',False)) is bool and type(req['lowercase']) is bool and type(req['nvidia']) is bool,'Invalid preference')
+    require(type(req['apps']) is list and all(x in C['apps'] for x in req['apps'])
+            and len(req['apps'])==len(set(req['apps'])),'Unknown or repeated package')
+    require(req['zone'] in timezones(),'Unknown timezone')
+    require(re.fullmatch('[a-z][a-z0-9_]{0,30}',req['user']) and req['user'] not in RESERVED,'Invalid user name')
+    kernels=kernels_for(req)
+    desktops=desktops_for(req)
+    login=login_for(req)
+    gpu=['nvidia-open-dkms','nvidia-utils',*[k+'-headers' for k in kernels]] if req['nvidia'] else []
+    extra=[login] if all(C['profiles'][k]['service']!=login for k in desktops) else []
+    return C['base']+['tensakios-'+k for k in desktops]+extra+kernels+gpu+req['apps']
+def validate_selection(actual,profiles):
+    selected={profiles} if isinstance(profiles,str) else set(profiles)
+    for k,desc in C['profiles'].items():
+        require((desc['exclusive'] in actual)==(k in selected),'Unexpected desktop set · '+k)
+        require(('tensakios-'+k in actual)==(k in selected),'Unexpected metapackage · '+k)
+    require(('hyprland' in actual)==bool(selected & {'hyprland','caelestia'}),'Unexpected compositor')
+def validate_packages(actual,req):
+    validate_selection(actual,desktops_for(req))
+    require(actual.intersection(C['kernel'])==set(kernels_for(req)),'Unexpected kernel set')
+    if req['nvidia']:
+        require(all(k+'-headers' in actual for k in kernels_for(req)),'Missing kernel headers')
+    if len(desktops_for(req))>1:
+        require(login_for(req) in actual,'Missing login manager')
+def partitions(device):
+    prefix=device+('p' if device[-1].isdigit() else '')
+    return prefix+'1',prefix+'2'
+def plan(req,choices,efi):
+    packages(req)
+    require(req['target'] in choices,'Disk unavailable or mounted')
+    d,p,esp=choices[req['target']]
+    mode=req.get('storage','manual' if p is not d else 'blank')
+    require((mode=='manual')==(p is not d),'Review storage mode')
+    import hashlib
+    stamp=hashlib.sha256(json.dumps(d,sort_keys=True).encode()).hexdigest()[:16]
+    label=f"{d['path']} · {d['model'] or '—'} · {d['serial'] or '—'} · {d['size']} B · {d['maj:min']} · {stamp}"
+    operations=[]
+    if mode=='manual':
+        if esp:operations.append(f"KEEP {esp['path']} ({esp.get('partuuid')}) → /boot/efi · FAT32")
+        if p['fstype']=='crypto_LUKS':operations.append('DESTROY LUKS · '+p['path']+' · data and encryption header')
+        operations.append(f"FORMAT {p['path']} ({p.get('partuuid')}, {p.get('uuid')}, {p['size']} B) → {req['fs']} /")
+    else:
+        if mode=='erase':
+            operations.append('DELETE ALL PARTITIONS · '+d['path']+' · '+str(d['pttype'] or d['fstype'] or 'blank'))
+            operations.extend(f"DELETE {x['path']} · {x['fstype'] or '—'} · {x['size']} B" for x in d.get('children',[]))
+        boot,root=partitions(d['path'])
+        operations+=['CREATE GPT', f"CREATE + FORMAT {boot} · 1 GiB EFI FAT32 → /boot/efi" if efi else f"CREATE {boot} · 2 MiB BIOS boot",
+                    f"CREATE + FORMAT {root} · {req['fs']} → / · remaining space"]
+    ops=operations+['GRUB · '+('EFI/tensakios + NVRAM' if efi else 'BIOS MBR '+d['path']),
+        ' + '.join(C['profiles'][k]['name'] for k in desktops_for(req)),
+        f"Login · {login_for(req).upper()} → {C['profiles'][req['profiles']]['name']}",
+        f"{' + '.join(kernels_for(req))} · {req['theme']} · {req['performance']}",
+        f"{req['user']} · {req['locale']} · {req['keymap']} · {req['zone']} · Autologin {req.get('autologin',False)}",
+        'lowercase UI '+str(req['lowercase'])+' · NVIDIA '+str(req['nvidia'])+' · '+(', '.join(req['apps']) or '—')]
+    return '\n'.join([label,*ops])
+
+def trace(text):
+    if os.geteuid()!=0 or not P('/run/archiso/bootmnt/tensakios/version').is_file():return
+    # Only fixed, non-sensitive milestones. Never record request payloads or passwords.
+    if not hasattr(os,'O_NOFOLLOW'):return
+    fd=os.open('/run/tensakios-install.log',os.O_WRONLY|os.O_CREAT|os.O_APPEND|os.O_NOFOLLOW,0o644)
+    with os.fdopen(fd,'a') as log:log.write(text+'\n')
+
+def step(value):
+    trace('stage '+str(round(100*value))+'%')
+    print(value,flush=True)
+def write(base,path,content,mode=0o644):
+    f=base/path
+    f.parent.mkdir(parents=True,exist_ok=True)
+    require(not f.is_symlink(),'Unexpected symlink')
+    f.write_text(content+'\n')
+    f.chmod(mode)
+def initialize_key(ch):
+    key=(TRUST/'signer').read_text().strip()
+    require(re.fullmatch('[0-9A-F]{40}',key),'Invalid release fingerprint')
+    ch('pacman-key','--add',str(TRUST/'repo.asc'))
+    ch('pacman-key','--lsign-key',key)
+def target_pacman():
+    # Validate before touching a disk. pacstrap still uses CONF on the ISO.
+    online=TRUST/'installed.conf'
+    if not online.exists() and not (TRUST/'github').exists():
+        return CONF
+    require(online.is_file() and (TRUST/'github').is_file() and not (TRUST/'local-only').exists(),
+            'Invalid production update source')
+    repo=(TRUST/'github').read_text().strip()
+    channel=(TRUST/'channel').read_text().strip()
+    require(channel in ('stable','testing') and re.fullmatch(r'[a-zA-Z0-9-]+/[a-zA-Z0-9_.-]+',repo)
+            and repo.split('/')[1] not in ('.','..'), 'Invalid package channel')
+    local='Server = file:///var/lib/tensakios/repo/'+channel+'/$arch'
+    server='Server = https://raw.githubusercontent.com/'+repo+'/pacman-'+channel+'/$arch'
+    config=P(CONF).read_text()
+    require(config.count(local)==1 and 'SigLevel = Required DatabaseRequired TrustedOnly' in config
+            and online.read_text()==config.replace(local,server), 'Unexpected pacman configuration')
+    return online
+def confirmation(req):
+    require(req['confirm']==req['target'] and req['confirm'] and req.get('erase') is True,'No confirmation')
+    if req.get('storage')=='erase':
+        require(req.get('loss') is True,'Explicit confirmation of all partition deletion required')
+    password=req.pop('password')
+    require(type(password)==str and 4<=len(password)<=256 and len(password.encode())<512
+            and not any(c in password for c in '\0\n\r:'),'Invalid password')
+    return password
+def check_esp(device):
+    # A pre-existing loader must be detected before formatting the selected root.
+    path=tempfile.mkdtemp(dir='/run',prefix='tensaki-esp-')
+    try:
+        command('mount','-t','vfat','-o','ro,nodev,nosuid,noexec,umask=0077',device,path)
+        try:
+            require(not (P(path)/'EFI/tensakios').exists(),'EFI/tensakios already exists')
+            require(shutil.disk_usage(path).free>=16*2**20,'Not enough free space on EFI partition')
+        finally:command('umount',path)
+    finally:
+        if not os.path.ismount(path):os.rmdir(path)
+def check_keys():
+    try:
+        command('systemctl','start','tensaki-keyring.service')
+        command('pacman-key','--finger',(TRUST/'signer').read_text().strip())
+    except RuntimeError as error:
+        why=P('/run/tensakios-keyring-state')
+        if why.is_file():raise RuntimeError(why.read_text().strip()[:500]) from error
+        raise
+
+def configure_login(dest,req):
+    profile=req['profiles']
+    manager=login_for(req)
+    session=session_id(profile)
+    name=req['user']
+    automatic=req.get('autologin',False)
+    # Only the graphical login. Never weaken PAM, sudo or the lock screen.
+    if manager=='greetd':
+        config='/usr/share/tensakios/greetd.toml'
+        if automatic:
+            defaults=(dest/config.lstrip('/')).read_text().rstrip()
+            config='/etc/greetd/tensakios.toml'
+            write(dest,config.lstrip('/'),defaults+f'\n[initial_session]\nuser = "{name}"\ncommand = "/usr/bin/tensaki-hypr"')
+        write(dest,'etc/systemd/system/greetd.service.d/tensakios.conf',
+              '[Service]\nExecStart=\nExecStart=/usr/bin/greetd --config '+config)
+    elif manager=='gdm':
+        if len(desktops_for(req))>1:
+            write(dest,'var/lib/AccountsService/users/'+name,
+                  f'[User]\nSession={session}\nSessionType=wayland\nXSession={session}\nSystemAccount=false',0o600)
+        if automatic:
+            write(dest,'etc/gdm/custom.conf',f'[daemon]\nAutomaticLoginEnable=True\nAutomaticLogin={name}')
+    elif manager=='sddm':
+        if len(desktops_for(req))>1:
+            write(dest,'var/lib/sddm/state.conf',f'[Last]\nSession=/usr/share/wayland-sessions/{session}.desktop\nUser={name}',0o600)
+        if automatic:
+            write(dest,'etc/sddm.conf.d/50-tensakios.conf',f'[Autologin]\nUser={name}\nSession={session}.desktop\nRelogin=false')
+
+def ensure_layout(dest,initial=False):
+    # Only touch exact directory inodes under the freshly mounted, formatted root.
+    # Walk parents first and reject symlinks. No changes to private subdirectories.
+    paths=('etc','var','var/lib','var/cache','boot') if initial else ('etc','usr','usr/bin','usr/lib','usr/share','var','var/lib','var/cache','home','boot','etc/tensakios')
+    for rel in paths:
+        path=dest/rel
+        if initial:path.mkdir(mode=0o755,exist_ok=True)
+        fd=os.open(path,os.O_DIRECTORY|os.O_NOFOLLOW|os.O_RDONLY)
+        try:
+            info=os.fstat(fd)
+            require(info.st_uid==0 and info.st_gid==0,'Unexpected owner of /'+rel)
+            if stat.S_IMODE(info.st_mode)!=0o755:
+                os.fchmod(fd,0o755)
+                trace('restored /'+rel+' directory mode')
+            require(stat.S_IMODE(os.fstat(fd).st_mode)==0o755,'Unexpected mode of /'+rel)
+        finally:os.close(fd)
+
+def release_mount(temp,attempts=6):
+    # A successful recursive unmount is definitive. Retry transient EBUSY only.
+    # Never detach lazily, forcibly unmount, or signal unrelated processes.
+    for attempt in range(attempts):
+        try:
+            command('umount','-R',temp)
+            trace('target unmounted')
+            return
+        except RuntimeError as error:
+            if 'busy' not in str(error).lower() or attempt+1==attempts:
+                trace('target unmount failed')
+                raise
+            trace('target busy, retry '+str(attempt+1))
+            command('udevadm','settle','--timeout=8')
+            time.sleep(min(.35*2**attempt,3))
+
+def verify_target(ch,req):
+    # Run the same read checks as the unprivileged account. Do not log a password.
+    name=req['user']
+    ch('sudo','-n','-l','-U',name)
+    for path in ('/etc/os-release','/etc/tensakios/defaults.json','/etc/passwd','/etc/pacman.conf'):
+        ch('runuser','-u',name,'--','test','-r',path)
+    service=login_for(req)
+    ch('systemctl','is-enabled',service+'.service')
+    required={'caelestia':['qs','quickshell','caelestia','Hyprland','start-hyprland','foot','thunar','tensaki-shelf'],
+              'hyprland':['Hyprland','start-hyprland','waybar','fuzzel','foot','thunar','tensaki-power'],
+              'gnome':['gdm','gnome-session','gnome-shell','gnome-control-center','nautilus','kgx'],
+              'plasma':['sddm','startplasma-wayland','plasmashell','kwin_wayland','dolphin','systemsettings','konsole']}
+    for profile in desktops_for(req):
+        for binary in required[profile]:
+            ch('test','-x','/usr/bin/'+binary)
+        if profile in ('hyprland','caelestia'):ch('test','-x','/usr/bin/tensaki-hypr')
+        ch('test','-s','/usr/share/wayland-sessions/'+session_id(profile)+'.desktop')
+    for kernel in kernels_for(req):
+        ch('test','-s','/boot/vmlinuz-'+kernel)
+        ch('test','-s','/boot/initramfs-'+kernel+'.img')
+    ch('test','-s','/boot/grub/grub.cfg')
+    trace('system paths, sudo policy, boot files and desktop programs verified')
+
+def check_live():
+    require(os.geteuid()==0 and os.getuid()==0 and P('/run/archiso/bootmnt/tensakios/version').is_file()
+            and command('findmnt','-no','FSTYPE','/')=='overlay','Available in tensakiOS Live only')
+def install(req):
+    check_live()
+    password=confirmation(req)
+    target_conf=target_pacman()
+    efi=P('/sys/firmware/efi').is_dir()
+    pkgs=packages(req)
+    def recheck():
+        choices=layouts(inventory(),efi,req.get('storage'))
+        require(plan(req,choices,efi)==req['plan'],'Disk or selection changed. Review again.')
+        return choices[req['target']]
+    _,current_root,current_esp=recheck()
+    if current_root.get('fstype')=='crypto_LUKS':
+        require(req.get('loss') is True,'Explicit confirmation of LUKS destruction required')
+    if current_esp:check_esp(current_esp['path'])
+    step(.02)
+    trace("checking keyring and repository access")
+    check_keys()
+    # Resolve the complete package set in a new empty database, never refresh the Live DB.
+    with tempfile.TemporaryDirectory(dir='/run') as tmp:
+        refresh(tmp)
+        resolved=command('pacman','--config',CONF,'--dbpath',tmp,'-Sp','--print-format','%n','--noconfirm','--',*pkgs)
+        validate_packages(set(resolved.splitlines()),req)
+    step(.08)
+    trace('package selection resolved · checking disk identity again')
+    disk,p,esp=recheck()
+    device=disk['path']
+    if p is disk:
+        erase=req.get('storage')=='erase'
+        if not erase:require(not command('wipefs','--noheadings','--output','TYPE',device),'Disk has signatures')
+        table='label: gpt\n'+('size=1GiB,type=U\n' if efi else 'size=2MiB,type=21686148-6449-6E6F-744E-656564454649\n')+'type=L\n'
+        command('sfdisk','--lock=yes','--wipe','always' if erase else 'never','--wipe-partitions','always' if erase else 'never',device,data=table)
+        command('udevadm','settle')
+        boot,root=partitions(device)
+        if efi:
+            command('mkfs.fat','-F','32',boot)
+    else:
+        root,boot=p['path'],esp['path'] if esp else None
+        if p['fstype']=='crypto_LUKS':
+            command('wipefs','--lock=yes','--all','--types','crypto_LUKS',root)
+    step(.13)
+    command('mkfs.'+req['fs'],'-F' if req['fs']=='ext4' else '-f',root)
+    temp=tempfile.mkdtemp(dir='/run',prefix='tensaki-')
+    try:
+        dest=P(temp)
+        def ch(*args,**kw):return command('arch-chroot',temp,*args,**kw)
+        command('mount',root,temp)
+        try:
+            ensure_layout(dest,initial=True)
+            if efi:
+                (dest/'boot/efi').mkdir(parents=True)
+                command('mount','-o','umask=0077',boot,str(dest/'boot/efi'))
+                require(not (dest/'boot/efi/EFI/tensakios').exists(),'EFI/tensakios already exists')
+            step(.18)
+            command('pacstrap','-K','-C',CONF,temp,*pkgs,total=max(1,len(set(resolved.splitlines()))))
+            step(.65)
+            actual=set(ch('pacman','-Qq').splitlines())
+            validate_packages(actual,req)
+            require(not any(s.startswith('live:') for s in (dest/'etc/passwd').read_text().splitlines()),'Live user in target')
+            write(dest,'etc/fstab',command('genfstab','-U',temp))
+            write(dest,'etc/hostname','tensakios')
+            write(dest,'etc/locale.gen','\n'.join(l+' UTF-8' for l in C['locale']))
+            write(dest,'etc/locale.conf','LANG='+req['locale'])
+            write(dest,'etc/vconsole.conf','KEYMAP=us')
+            write(dest,'etc/X11/xorg.conf.d/00-keyboard.conf','Section "InputClass"\n Identifier "Keyboard"\n MatchIsKeyboard "on"\n Option "XkbLayout" "'+req['keymap']+'"\nEndSection')
+            ch('locale-gen')
+            ch('ln','-sf','/usr/share/zoneinfo/'+req['zone'],'/etc/localtime')
+            step(.73)
+            shutil.copytree(REPO,dest/REPO.relative_to('/'),symlinks=True)
+            shutil.copytree(TRUST,dest/TRUST.relative_to('/'))
+            shutil.copyfile(target_conf,dest/'etc/pacman.conf')
+            ch('pacman-key','--populate','archlinux')
+            initialize_key(ch)
+            settings={k:req[k] for k in ('performance','theme','lowercase','profiles','keymap')}
+            write(dest,'etc/tensakios/defaults.json',json.dumps(settings))
+            if len(desktops_for(req))>1:
+                write(dest,'etc/tensakios/sessions.json',json.dumps(dict(
+                    desktops=desktops_for(req),primary=req['profiles'],login=login_for(req))))
+            username=req['user']
+            ch('useradd','-m','-s','/bin/bash','-G','wheel',username)
+            manager=login_for(req)
+            if manager=='sddm' and len(desktops_for(req))>1:
+                ch('install','-d','-o','sddm','-g','sddm','-m','0750','/var/lib/sddm')
+            configure_login(dest,req)
+            if manager=='sddm' and len(desktops_for(req))>1:
+                ch('chown','sddm:sddm','/var/lib/sddm/state.conf')
+            ch('chpasswd',data=username+':'+password+'\n')
+            write(dest,'etc/sudoers.d/10-wheel','%wheel ALL=(ALL:ALL) ALL',0o440)
+            ch('visudo','-cf','/etc/sudoers')
+            ch('systemctl','enable','NetworkManager','fstrim.timer','systemd-timesyncd',manager)
+            ch('systemctl','set-default','graphical.target')
+            ch('systemctl','enable','bluetooth.service')
+            step(.81)
+            ch('plymouth-set-default-theme','tensakios')
+            ch('mkinitcpio','-P')
+            step(.90)
+            if efi:ch('grub-install','--target=x86_64-efi','--efi-directory=/boot/efi','--bootloader-id=tensakios')
+            else:ch('grub-install','--target=i386-pc',device)
+            ch('grub-mkconfig','-o','/boot/grub/grub.cfg')
+            ensure_layout(dest)
+            verify_target(ch,req)
+            step(.98)
+            command('sync','-f',temp)
+        finally:
+            release_mount(temp)
+    finally:
+        if not os.path.ismount(temp):os.rmdir(temp)
+    step(1)
+def main():
+    mode=sys.argv[1:]
+    require(mode in (['--apply'],['--inspect'],['--plan'],['--prepare']),'Invalid mode')
+    if mode==['--prepare']:
+        check_live()
+        check_keys()
+        require(P('/run/tensakios-keys-ready').is_file(),'Keyring not ready. Retry from the network page.')
+        print('OK')
+        return
+    if mode==['--apply']:
+        import fcntl
+        require(os.geteuid()==0,'polkit')
+        check_live()
+        # Keep logs private in the UI. The target must use the normal system umask.
+        os.umask(0o022)
+        os.chdir('/')
+        os.unshare(os.CLONE_NEWNS)
+        command('mount','--make-rprivate','/')
+        lock=open('/run/tensakios-install.lock','a')
+        fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
+        try:fd=prevent_sleep()
+        except Exception:
+            trace('logind inhibitor unavailable; using Live session protection')
+            fd=None
+        try:install(json.loads(sys.stdin.buffer.read(32768)))
+        finally:
+            if fd is not None:os.close(fd)
+        return
+    efi=P('/sys/firmware/efi').is_dir()
+    nodes=inventory()
+    if mode==['--inspect']:
+        targets={key:list(layouts(nodes,efi,key)) for key in ('blank','manual','erase')}
+        gpus,nvidia=graphics()
+        screens=[k for k in C['profiles'] if (P('/usr/share/tensakios/screens')/(k+'.png')).is_file()]
+        print(json.dumps(dict(C,reserved=sorted(RESERVED),screens=screens,targets=targets,disks=disk_details(nodes),gpus=gpus,nvidia=nvidia,efi=efi,zones=sorted(timezones()))))
+    else:
+        req=json.loads(sys.stdin.buffer.read(32768))
+        print(plan(req,layouts(nodes,efi,req.get('storage')),efi))
+if __name__=='__main__':
+    try:main()
+    except Exception as exc:
+        if os.geteuid()==0:trace('failed · '+type(exc).__name__+' · '+str(exc).split(' ',1)[0][:32])
+        print(str(exc),file=sys.stderr)
+        sys.exit(1)

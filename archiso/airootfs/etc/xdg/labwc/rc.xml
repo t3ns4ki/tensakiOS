@@ -1,0 +1,20 @@
+<?xml version="1.0"?>
+<labwc_config>
+  <core><decoration>server</decoration></core>
+  <theme><name>tensakios-live</name></theme>
+  <windowRules><windowRule identifier="org.tensakios.live"><action name="MoveToEdge" direction="up"/></windowRule></windowRules>
+  <keyboard>
+    <default />
+    <keybind key="C-A-t"><action name="Execute" command="foot" /></keybind>
+    <keybind key="W-Return"><action name="Execute" command="foot" /></keybind>
+    <keybind key="W-n"><action name="Execute" command="foot nmtui" /></keybind>
+    <keybind key="W-i"><action name="Execute" command="tensaki-install" /></keybind>
+  </keyboard>
+  <libinput>
+    <device category="touchpad">
+      <pointerSpeed>0.45</pointerSpeed>
+      <accelProfile>adaptive</accelProfile>
+      <tap>yes</tap>
+    </device>
+  </libinput>
+</labwc_config>

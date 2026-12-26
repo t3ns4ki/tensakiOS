@@ -1,0 +1,15 @@
+#!/usr/bin/python3 -I
+"""Small polkit boundary. Package arguments are identifiers, never flags or files."""
+import os,re,sys
+def transaction(args):
+    if args==['upgrade']:return ['-Syu']
+    if len(args)!=2 or not re.fullmatch('[a-z0-9_@][a-z0-9+_.@-]{0,127}',args[1]):raise ValueError('Invalid package')
+    action,name=args
+    if action=='install':return ['-Syu','--needed','--',name]
+    if action=='remove' and name not in {'base','linux','linux-lts','pacman','sudo','glibc','systemd','polkit','networkmanager','grub','filesystem'} and not name.startswith('tensakios-'):
+        return ['-R','--',name]
+    raise ValueError('Operation blocked')
+if __name__=='__main__':
+    if os.geteuid()!=0:sys.exit('Use polkit')
+    os.chdir('/')
+    os.execve('/usr/bin/pacman',['pacman','--noconfirm','--color','never',*transaction(sys.argv[1:])],{'PATH':'/usr/bin','HOME':'/root','LANG':'C.UTF-8'})

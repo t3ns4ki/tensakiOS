@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""Bundle the local development sources. Never include work roots or signing data."""
+import gzip
+import hashlib
+import os
+import pathlib
+import tarfile
+import tempfile
+
+P=pathlib.Path
+os.chdir(P(__file__).resolve().parent.parent)
+base='tensakios-0.1-alpha2'
+out=P('out')
+out.mkdir(exist_ok=True)
+dest=out/(base+'-source.tar.gz')
+items=[P(x) for x in (
+    '.gitignore .github/workflows/live-remote.yml .github/workflows/release-channel.yml '
+    'README.md PROGRESS.md CHANGELOG.md CONTRIBUTING.md LICENSE THIRD_PARTY_LICENSES.md '
+    'build.sh test.sh apps archiso branding desktop-profiles docs installer packages plymouth '
+    'repository scripts tests themes upstream wallpapers'
+).split()]
+allowed_links={
+    **{f'archiso/airootfs/etc/systemd/system/getty.target.wants/getty@tty{n}.service':'/usr/lib/systemd/system/getty@.service' for n in (1,2,3)},
+    **{f'archiso/airootfs/etc/systemd/system/plymouth-{n}.service':'/dev/null' for n in ('start','quit','quit-wait')},
+    'archiso/airootfs/etc/systemd/zram-generator.conf.d/50-tensakios.conf':'/dev/null',
+    'archiso/airootfs/etc/localtime':'/usr/share/zoneinfo/UTC',
+    **{'archiso/airootfs/etc/systemd/system/multi-user.target.wants/'+n+'.service':target
+       for n,target in [('NetworkManager','/usr/lib/systemd/system/NetworkManager.service'),
+                        ('tensaki-live','../tensaki-live.service'),
+                        ('tensaki-keyring','../tensaki-keyring.service')]}
+}
+def record(info):
+    path=P(info.name).relative_to(base)
+    if '__pycache__' in path.parts or path.suffix in ('.pyc','.pyo'):return None
+    if info.issym():
+        if allowed_links.get(str(path))!=info.linkname:raise ValueError(path)
+    elif info.isfile():
+        if (path.suffix in {'.p12','.key','.gpg','.kbx','.asc','.pem','.qcow2','.iso','.sig'}
+                or any(x.startswith('.') and x not in ('.gitignore','.github') for x in path.parts)):
+            raise ValueError(path)
+        if info.size>8*1024**2:raise ValueError(path)
+        data=path.read_bytes()
+        if b'-----BEGIN PGP PRIVATE' + b' KEY BLOCK-----' in data or b'-----BEGIN OPENSSH' + b' PRIVATE KEY-----' in data:
+            raise ValueError(path)
+    elif not info.isdir():raise ValueError(path)
+    info.uid=info.gid=info.mtime=0
+    info.uname=info.gname=''
+    info.pax_headers={}
+    return info
+
+with tempfile.NamedTemporaryFile(dir=out) as tmp:
+    with gzip.GzipFile(filename='',mode='wb',fileobj=tmp,mtime=0) as gz:
+        with tarfile.open(mode='w',fileobj=gz,dereference=False) as tar:
+            for item in items:tar.add(item,arcname=str(P(base)/item),filter=record)
+    tmp.flush()
+    with tarfile.open(tmp.name) as check:
+        names=set(check.getnames())
+        if len([p for p in names if p.endswith('/PKGBUILD')])!=22:
+            raise ValueError('unexpected package count')
+        for name in ('archiso/profiledef.sh','installer/installer','upstream/fastfetch/tensakios.patch',
+                     'docs/TESTS.md','branding/logo-white.svg','tests/vm.py'):
+            if check.extractfile(base+'/'+name).read()!=P(name).read_bytes():raise ValueError(name)
+    os.chmod(tmp.name,0o644)
+    os.link(tmp.name,tmp.name+'.ready')
+    os.replace(tmp.name+'.ready',dest)
+with dest.open('rb') as stream:
+    digest=hashlib.file_digest(stream,'sha256').hexdigest()
+P(str(dest)+'.sha256').write_text(f'{digest}  {dest.name}\n')
+print(dest,len(names),'entries',digest)

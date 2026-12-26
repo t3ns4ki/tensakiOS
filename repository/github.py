@@ -18,6 +18,7 @@ sys.path.insert(0, str(BASE / 'apps'))
 from releases import PROJECT, Source, public_repo, repository, version_key
 
 OUT = BASE / 'out'
+if os.environ.get('TENSAKIOS_BETA') == '1': OUT = OUT / 'beta'
 TRUST = OUT / 'trust'
 LOCAL_KEY = '53D92CA9F2058D01493E4F032E3B8517BDBFC0DE'
 DB = ('tensakios.db', 'tensakios.files')
@@ -108,7 +109,7 @@ def pack():
             'This ISO was not built for the selected repository and package database')
     require(sha(OUT / iso) == facts['iso'], 'ISO checksum mismatch')
     directory = OUT / 'repository' / source.channel / 'x86_64'
-    sp.run([BASE / 'repository/verify', directory, signer], check=True)
+    sp.run([BASE / 'repository/verify', directory, signer, TRUST / 'repo.asc'], check=True)
     dest = Path(tempfile.mkdtemp(dir=OUT, prefix='github-' + source.image + '-'))
     # Export only the pinned public certificate. No private key enters the upload directory.
     key = dest / 'repo.asc'

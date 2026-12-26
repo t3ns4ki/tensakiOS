@@ -1,0 +1,3 @@
+#!/bin/bash
+set -eu
+exec /usr/bin/pacman --config "$(dirname "$0")/../archiso/pacman.conf" --dbpath "${BUILD_PACMAN_DB:?}" "$@"

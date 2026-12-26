@@ -1,0 +1,35 @@
+#!/usr/bin/python3 -I
+"""Check GET as well as connectivity. pacman independently verifies package signatures."""
+import email.utils, http.client, re, sys, urllib.error, urllib.request
+from pathlib import Path
+
+MIRRORS=Path('/etc/pacman.d/mirrorlist')
+def select(lines,opener=urllib.request.urlopen):
+    failures=[]
+    for line in lines:
+        if not re.fullmatch(r'Server = https://[a-zA-Z0-9./_-]+/\$repo/os/\$arch',line):continue
+        base=line.removeprefix('Server = ')
+        try:
+            for repo in ('core','extra'):
+                url=base.replace('$repo',repo).replace('$arch','x86_64')+'/'+repo+'.db'
+                request=urllib.request.Request(url,headers={'Cache-Control':'no-cache'})
+                with opener(request,timeout=3) as reply:
+                    if reply.status!=200 or not reply.url.startswith('https://'):
+                        raise ValueError('Unexpected mirror response')
+                    # Read just the archive header, rejecting captive portal pages.
+                    if not reply.read(6).startswith((b'\x1f\x8b',b'\x28\xb5\x2f\xfd',b'\xfd7zXZ\x00')):
+                        raise ValueError('Expected package database')
+                    stamp=email.utils.parsedate_to_datetime(reply.headers['Date']).timestamp()
+            return line,stamp
+        except (OSError,ValueError,TypeError,KeyError,OverflowError,http.client.HTTPException) as error:
+            if isinstance(error,urllib.error.HTTPError):error.close()
+            failures.append(f"{base.split('/')[2]} {repo} {getattr(error,'code',type(error).__name__)}")
+    raise ValueError('Arch Linux core + extra unavailable. '+', '.join(failures))
+
+if __name__=='__main__':
+    try:
+        server,stamp=select(MIRRORS.read_text().splitlines())
+        print(server)
+        print(stamp)
+    except (ValueError,OSError) as error:
+        sys.exit(str(error))

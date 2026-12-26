@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# Validate the files in place without duplicating the ISO or contacting GitHub.
+set -euo pipefail
+cd "$(dirname "$(realpath "$0")")/.."
+signer=${SIGNER:?expected signing fingerprint}
+[[ $signer == "$(cat out/trust/signer)" ]]
+channel=$(cat out/trust/channel)
+[[ $channel == stable || $channel == testing ]]
+repository/verify "out/repository/$channel/x86_64" "$signer"
+scripts/source-archive
+cd out
+iso=tensakiOS-0.1-alpha2-x86_64.iso
+repo=tensakios-repo-0.1-alpha-x86_64.tar
+src=tensakios-0.1-alpha2-source.tar.gz
+[[ -s Live-pkglist.x86_64.txt && -f "$iso" ]]
+public=(trust/repo.asc trust/channel trust/signer)
+if [[ -f trust/local-only ]]; then public+=(trust/local-only);fi
+if [[ ! -e $repo && ! -e $repo.sha256 ]]; then
+    tar --numeric-owner --owner=0 --group=0 --sort=name --mtime=@0 -cf "$repo.partial" "repository/$channel/x86_64" "${public[@]}"
+    mv "$repo.partial" "$repo"
+    sha256sum "$repo" > "$repo.sha256"
+fi
+# Existing snapshots may already be in use. Verify them without overwriting them.
+python3 - "$repo" "repository/$channel/x86_64" "${public[@]}" <<'PY'
+import pathlib,sys,tarfile,os
+P=pathlib.Path
+root=P(sys.argv[2])
+expected={str(p) for p in root.iterdir()} | set(sys.argv[3:])
+with tarfile.open(sys.argv[1]) as tar:
+    for entry in tar:
+        if entry.uid or entry.gid or entry.uname or entry.gname:
+            raise SystemExit("Use neutral archive ownership metadata: "+entry.name)
+        p=P(entry.name)
+        if entry.isdir() and (p==root or p in root.parents or p==P("trust")):continue
+        if str(p) not in expected:raise SystemExit("Unexpected archive member: "+str(p))
+        expected.remove(str(p))
+        if entry.issym() and p.is_symlink() and os.readlink(p)==entry.linkname and P(entry.linkname).name==entry.linkname:continue
+        if entry.isfile() and entry.size==p.stat().st_size and tar.extractfile(entry).read()==p.read_bytes():continue
+        raise SystemExit("Archive and verified repository differ: "+str(p))
+if expected:raise SystemExit("Missing repository files: "+str(expected))
+PY
+sha256sum -c "$iso.sha256" "$repo.sha256" "$src.sha256"
+{
+    cat "$iso.sha256" "$repo.sha256" "$src.sha256"
+    sha256sum Live-pkglist.x86_64.txt
+} >SHA256SUMS.partial
+mv SHA256SUMS.partial SHA256SUMS
+if [[ -e trust/local-only ]]; then
+    printf '%s\n' 'Local-only key. Keep these artifacts private.'
+fi
+echo 'Local draft checked. Nothing was published.'

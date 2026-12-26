@@ -1,0 +1,24 @@
+[org.gnome.desktop.interface]
+color-scheme='prefer-dark'
+enable-animations=false
+
+[org.gnome.desktop.background]
+picture-uri='file:///usr/share/backgrounds/tensakios/main-fhd.png'
+picture-uri-dark='file:///usr/share/backgrounds/tensakios/main-fhd.png'
+picture-options='scaled'
+primary-color='#000000'
+secondary-color='#000000'
+
+[org.gnome.desktop.peripherals.touchpad]
+speed=0.45
+tap-to-click=true
+
+[org.gnome.desktop.screensaver]
+lock-enabled=false
+
+[org.gnome.desktop.session]
+idle-delay=uint32 0
+
+[org.gnome.shell]
+favorite-apps=['tensakios-install.desktop','org.gnome.Console.desktop','org.gnome.Nautilus.desktop','org.gnome.Settings.desktop','tensaki-fastfetch.desktop']
+welcome-dialog-last-shown-version='51.2'

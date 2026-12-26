@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Fastfetch
+Comment=Show tensakiOS and hardware information
+Comment[ru]=Информация о tensakiOS и оборудовании
+Comment[kk]=tensakiOS пен жабдық туралы ақпарат
+Exec=foot --hold fastfetch
+Icon=utilities-terminal
+Categories=System;
+Terminal=false

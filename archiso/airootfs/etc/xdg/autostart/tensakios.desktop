@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=tensakiOS Live
+OnlyShowIn=GNOME;
+Exec=/usr/local/bin/tensaki-gnome-live
+X-GNOME-Autostart-enabled=true

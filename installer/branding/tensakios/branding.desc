@@ -1,0 +1,28 @@
+---
+componentName: tensakios
+welcomeStyleCalamares: false
+welcomeExpandingLogo: true
+windowExpanding: normal
+windowSize: 920px,630px
+windowPlacement: center
+sidebar: widget
+navigation: widget
+strings:
+    productName: tensakiOS
+    shortProductName: tensakiOS
+    version: 0.5 Beta
+    shortVersion: '0.5'
+    versionedName: tensakiOS 0.5 Beta
+    shortVersionedName: tensakiOS 0.5 Beta
+    bootloaderEntryName: tensakiOS
+images:
+    productIcon: symbol.png
+    productLogo: symbol.png
+    productWelcome: welcome.png
+style:
+    SidebarBackground: '#090909'
+    SidebarText: '#EEEEEE'
+    SidebarTextCurrent: '#090909'
+    SidebarBackgroundCurrent: '#EEEEEE'
+slideshow: show.qml
+slideshowAPI: 2

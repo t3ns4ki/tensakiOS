@@ -1,0 +1,16 @@
+{
+ "base": ["base","linux-firmware","sof-firmware","intel-ucode","amd-ucode","mkinitcpio","grub","efibootmgr","dosfstools","e2fsprogs","btrfs-progs","sudo","os-prober","networkmanager","bluez","bluez-utils","wireless-regdb","iw","wpa_supplicant","archlinux-keyring","pipewire","pipewire-alsa","pipewire-pulse","wireplumber","flatpak","mesa","vulkan-intel","vulkan-radeon","libva-intel-driver","intel-media-driver","power-profiles-daemon","ttf-dejavu","noto-fonts","noto-fonts-emoji","tensakios-release","tensakios-branding","tensakios-wallpapers","tensakios-settings","tensakios-welcome","tensakios-software","tensakios-update","tensakios-about","tensakios-recovery","tensakios-plymouth","tensakios-fastfetch"],
+ "profiles": {
+    "hyprland": {"service":"greetd","name":"Hyprland Pure","exclusive":"waybar"},
+    "caelestia": {"service":"greetd","name":"Hyprland Caelestia","exclusive":"caelestia-shell"},
+    "gnome": {"service":"gdm","name":"GNOME","exclusive":"gnome-shell"},
+    "plasma": {"service":"sddm","name":"KDE Plasma","exclusive":"plasma-desktop"}
+ },
+ "apps":["firefox","libreoffice-fresh","vlc","gimp","thunderbird","krita"],
+ "kernel":["linux","linux-lts","linux-zen"],
+ "theme":["dark","light"],
+ "performance":["lightweight","balanced","expressive"],
+ "locale":["ru_RU.UTF-8","en_US.UTF-8","kk_KZ.UTF-8"],
+ "keymap":["us","ru","kz","gb","de","fr","es","tr","ua"],
+ "fs":["ext4","btrfs"]
+}

@@ -1,0 +1,147 @@
+#!/usr/bin/python3 -I
+"""Unprivileged Live utilities. No Wi-Fi secrets in argv, terminal output or logs."""
+import json, os, re, subprocess as sp, sys, tempfile, uuid
+from pathlib import Path
+
+def run(*args, data=None, timeout=14):
+    p=sp.run(args,input=data,stdout=sp.PIPE,stderr=sp.PIPE,text=True,errors='replace',
+             timeout=timeout,env={**os.environ,'LC_ALL':'C.UTF-8','LANG':'C.UTF-8'})
+    if p.returncode:
+        raise ValueError(args[0]+' · '+('Activation failed. Check password and signal.' if data else p.stderr.strip()[-350:]))
+    return p.stdout.strip()
+
+def scan(force):
+    if force:run('nmcli','radio','wifi','on')
+    raw=run('nmcli','--wait','10','-t','-e','no','-f','DEVICE,SIGNAL,SECURITY,IN-USE,BSSID,SSID',
+            'dev','wifi','list','--rescan','yes' if force else 'no')
+    points=[]
+    for line in raw.splitlines():
+        fields=line.split(':',10)
+        if len(fields)!=11:continue
+        dev,level,security,active=fields[:4]
+        mac=':'.join(fields[4:10])
+        ssid=fields[10]
+        if not ssid or not re.fullmatch(r'[a-fA-F0-9:]{17}',mac):continue
+        points.append(dict(dev=dev,bssid=mac,ssid=ssid,level=level,active=active=='*',
+                           security='' if security in ('','--') else security))
+    return points
+
+def status():
+    result=run('nmcli','-g','STATE','general')
+    try:
+        run('/usr/local/bin/tensaki-mirrors',timeout=26)
+        online=True
+    except (OSError,ValueError,sp.TimeoutExpired):online=False
+    return dict(state=result,online=online,keys=Path('/run/tensakios-keys-ready').is_file())
+
+def connect(data):
+    ap=next((p for p in scan(False) if p['bssid']==data['bssid'] and p['ssid']==data['ssid']
+             and p['dev']==data['dev']),None)
+    if not ap:raise ValueError('Network no longer visible. Scan again.')
+    if ap['active']:return status()
+    security=ap['security']
+    if any(v in security for v in ('WEP','802.1X','Enterprise','OWE')):raise ValueError('Use advanced NetworkManager settings.')
+    password=data.get('password','')
+    if any(c in password for c in '\r\n\0') or len(password)>128:raise ValueError('Invalid Wi-Fi password')
+    if security and not password:raise ValueError('A Wi-Fi password is required.')
+    ident=str(uuid.uuid4())
+    cmd=['nmcli','con','add','save','no','type','wifi','ifname',ap['dev'],'ssid',ap['ssid'],
+         'connection.uuid',ident,'connection.permissions','user:live','con-name','tensakiOS Live '+ident[:8],'connection.autoconnect','no']
+    if security:
+        cmd.extend(['wifi-sec.key-mgmt','sae' if 'WPA3' in security and 'WPA2' not in security else 'wpa-psk'])
+    run(*cmd)
+    try:
+        # nmcli reads a seekable memory-only file, never the process command line.
+        with os.fdopen(os.memfd_create('wifi',os.MFD_CLOEXEC),'wb') as fd:
+            if security:fd.write(('802-11-wireless-security.psk:'+password+'\n').encode())
+            fd.flush()
+            fd.seek(0)
+            up=['nmcli','--wait','25','con','up','uuid',ident,'ifname',ap['dev'],'ap',ap['bssid']]
+            if security:up+=['passwd-file','/proc/self/fd/'+str(fd.fileno())]
+            done=sp.run(up,pass_fds=(fd.fileno(),),stdout=sp.DEVNULL,stderr=sp.DEVNULL,timeout=30)
+            if done.returncode:raise ValueError('Wi-Fi activation failed. Check password, signal and radio switch.')
+    except Exception:
+        sp.run(['nmcli','con','delete','uuid',ident],capture_output=True,timeout=4)
+        raise
+    return status()
+
+def speed(value):
+    if not -1<=value<=1:raise ValueError('Invalid pointer speed')
+    if 'GNOME' in os.getenv('XDG_CURRENT_DESKTOP','').split(':'):
+        run('gsettings','set','--','org.gnome.desktop.peripherals.touchpad','speed',str(value))
+        return
+    target=Path.home()/'.config/labwc'
+    target.mkdir(parents=True,exist_ok=True)
+    text=Path('/etc/xdg/labwc/rc.xml').read_text()
+    text=re.sub('<pointerSpeed>.*?</pointerSpeed>',f'<pointerSpeed>{value:.2f}</pointerSpeed>',text)
+    with tempfile.NamedTemporaryFile('w',dir=target,delete=False) as tmp:tmp.write(text)
+    os.replace(tmp.name,target/'rc.xml')
+    run('labwc','--reconfigure')
+
+def logs():
+    folder=Path.home()/'Diagnostics'
+    folder.mkdir(mode=0o700,exist_ok=True)
+    with tempfile.NamedTemporaryFile('w',dir=folder,prefix='tensakiOS-',suffix='.log',delete=False) as dest:
+        dest.write('tensakiOS 0.1 Alpha 5 · Live\n')
+        for cmd in [('uname','-r'),('lsblk','-o','NAME,SIZE,TYPE,FSTYPE,PTTYPE,RO,RM,TRAN'),
+                    ('lspci','-nnk'),('lsusb',),('rfkill','list'),('nmcli','-f','DEVICE,TYPE,STATE','dev'),
+                    ('systemctl','--failed','--no-pager'),('journalctl','-b','-k','--no-pager','-g','OTP|usb|drm|i915|firmware|fbcon','-n','150')]:
+            try:dest.write('\n'+cmd[0]+'\n'+re.sub(r'(?i)(serialnumber:|serial:).*','[redacted]',run(*cmd))+'\n')
+            except Exception:dest.write(cmd[0]+' unavailable\n')
+        for port in sorted(Path('/sys/bus/usb/devices').glob('*')):
+            try:
+                vendor=(port/'idVendor').read_text().strip()
+                product=(port/'idProduct').read_text().strip()
+                dest.write(f'USB {port.name} {vendor}:{product}\n')
+            except OSError:pass
+        for cmd in [('journalctl','-b','-u','tensaki-keyring','-u','tensaki-live','--no-pager','-n','60'),
+                    ('timedatectl','status'),('loginctl','list-sessions','--no-pager'),
+                    ('systemctl','--user','--failed','--no-pager'),('iw','reg','get')]:
+            try:dest.write('\n'+cmd[0]+'\n'+run(*cmd)+'\n')
+            except Exception:dest.write(cmd[0]+' unavailable\n')
+        trace=Path('/run/tensakios-install.log')
+        if trace.is_file():dest.write(trace.read_text()[-8192:])
+        print(dest.name)
+
+def panel():
+    import gi
+    gi.require_version('Gtk','4.0')
+    from gi.repository import Gtk,Gdk
+    app=Gtk.Application(application_id='org.tensakios.live')
+    def show(app):
+        win=Gtk.ApplicationWindow(application=app,title='tensakiOS Live',decorated=False,resizable=False)
+        css=Gtk.CssProvider()
+        css.load_from_data(b'window {background:#181818;border-radius:22px;} button {background:#303030;color:white;border:0;border-radius:20px;padding:7px 14px;} button:hover {background:#555;} label {color:white;}')
+        Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(),css,Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        box=Gtk.Box(spacing=6,margin_top=7,margin_bottom=7,margin_start=10,margin_end=10)
+        box.append(Gtk.Image.new_from_icon_name('tensakios'))
+        for txt,cmd in [('Calamares',['tensaki-install']),('Wi-Fi',['foot','nmtui']),('Terminal',['foot']),('Fastfetch',['foot','--hold','fastfetch'])]:
+            b=Gtk.Button(label=txt)
+            b.connect('clicked',lambda _,args=cmd:sp.Popen(args))
+            box.append(b)
+        if os.getenv('TENSAKI_GNOME_ERROR'):
+            log=Path.home()/'Diagnostics/gnome-session.log'
+            btn=Gtk.Button(label='GNOME · error log')
+            btn.connect('clicked',lambda _:sp.Popen(['foot','--hold','cat',str(log)]))
+            box.append(btn)
+        win.set_child(box)
+        win.present()
+    app.connect('activate',show)
+    app.run([sys.argv[0]])
+
+if __name__=='__main__':
+    if os.geteuid()==0 or not Path('/run/archiso').exists():sys.exit('Live user only')
+    try:
+        action=sys.argv[1]
+        if action=='speed':speed(float(sys.argv[2]))
+        elif action=='panel':panel()
+        elif action=='logs':logs()
+        elif action=='view':
+            sp.Popen(['foot','--hold','journalctl','-b','--no-pager','-u','tensaki-keyring','-u','tensaki-live','-n','90'])
+        elif action=='prepare':
+            print(run('pkexec','--disable-internal-agent','/usr/lib/tensakios/installer','--prepare',timeout=185))
+        elif action=='scan':print(json.dumps(dict(points=scan(True))))
+        elif action=='status':print(json.dumps(status()))
+        elif action=='connect':print(json.dumps(connect(json.loads(sys.stdin.buffer.read(4096)))))
+        else:sys.exit(2)
+    except (ValueError,KeyError,IndexError,OSError,sp.TimeoutExpired) as e:sys.exit(str(e))

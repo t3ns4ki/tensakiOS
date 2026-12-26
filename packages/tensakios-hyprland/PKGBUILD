@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+pkgname=tensakios-hyprland
+pkgver=0.5
+pkgrel=1
+pkgdesc='tensakiOS hyprland'
+arch=('any')
+license=('GPL-3.0-or-later')
+depends=('hyprland' 'xdg-desktop-portal-hyprland' 'xdg-desktop-portal-gtk' 'xorg-xwayland' 'greetd' 'greetd-tuigreet' 'foot' 'thunar' 'gvfs' 'blueman' 'nm-connection-editor' 'papirus-icon-theme' 'network-manager-applet' 'pavucontrol' 'libnotify' 'xdg-utils' 'tumbler' 'polkit-gnome' 'brightnessctl' 'wl-clipboard' 'grim' 'slurp' 'waybar' 'fuzzel' 'mako' 'hypridle' 'hyprlock' 'swaybg' 'tensakios-settings>=0.1-9')
+makedepends=('python' 'patch')
+options=('!debug')
+package() {
+    python3 "$startdir/../../scripts/payload.py" "$pkgname" "$pkgdir"
+}

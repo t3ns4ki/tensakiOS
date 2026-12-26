@@ -1,0 +1,65 @@
+#!/usr/bin/python3
+"""Package a small, version-checked extension without editing any installed system."""
+from pathlib import Path
+import sys,shutil
+base=Path(__file__).resolve().parents[1]
+root=Path(sys.argv[1]).resolve()
+assert root.is_absolute() and root!=Path('/') and str(root).endswith('/pkg/caelestia-shell')
+shell=root/'etc/xdg/quickshell/caelestia'
+def replace(file,old,new):
+    path=shell/file
+    text=path.read_text()
+    if text.count(old)!=1:raise ValueError(f'Check the upstream context in {file}')
+    path.write_text(text.replace(old,new))
+# Independent Loader keeps Shell usable even if a future QuickShell breaks the extension.
+replace('shell.qml','    Drawers {}','''    Drawers {}
+    Loader {
+        asynchronous: true
+        source: "tensaki/TensakiShelf.qml"
+    }''')
+# Keep the notification tree briefly after closing to avoid rebuilding every delegate
+# during rapid open / close, then free the hidden subtree. Avoid a background poll.
+replace('modules/sidebar/Wrapper.qml','    Loader {','''    property bool keepWarm: false
+    onShouldBeActiveChanged: {
+        if (shouldBeActive) {
+            unload.stop();
+            keepWarm = true;
+        } else {
+            unload.restart();
+        }
+    }
+    Timer {
+        id: unload
+        interval: 4000
+        onTriggered: root.keepWarm = false
+    }
+    Loader {''')
+replace('modules/sidebar/Wrapper.qml','active: root.shouldBeActive || root.visible','asynchronous: true\n        active: root.shouldBeActive || root.visible || root.keepWarm')
+replace('modules/sidebar/NotifDockList.qml','cacheBuffer: 400','cacheBuffer: 192')
+replace('modules/launcher/items/AppItem.qml','source: Quickshell.iconPath(root.modelData?.icon, "image-missing")',
+        '''source: ["tensakios","tensakios-light","tensakios-dark"].includes(root.modelData?.icon)
+                ? "file:///usr/share/tensakios/symbol-" + (Colours.light ? "black" : "white") + "-128.png"
+                : Quickshell.iconPath(root.modelData?.icon, "image-missing")''')
+target=shell/'tensaki'
+target.mkdir(exist_ok=True)
+shutil.copyfile(base/'desktop-profiles/caelestia/TensakiShelf.qml',target/'TensakiShelf.qml')
+shutil.copyfile(base/'installer/branding/tensakios/Morph.js',target/'Morph.js')
+# Two decorative slots. Leave the lock surface and functional animations intact.
+shutil.copyfile(base/'desktop-profiles/caelestia/Sticker.qml',target/'Sticker.qml')
+editor=root/'usr/bin/tensaki-sticker'
+editor.parent.mkdir(parents=True,exist_ok=True)
+shutil.copyfile(base/'apps/sticker.py',editor)
+editor.chmod(0o755)
+for slot,file in [('media','modules/dashboard/dash/Media.qml'),('session','modules/session/Content.qml')]:
+    source=(shell/file).read_text()
+    subdir='../../' if slot=='session' else '../../../'
+    replace(file,'import QtQuick\n','import QtQuick\nimport "'+subdir+'tensaki" as Tensaki\n')
+    start=source.index('    Loader {\n        active: Config.paths.sessionGif' if slot=='session' else '    AnimatedImage {\n        id: bongocat')
+    end=source.index('\n    }',start)+6
+    geometry=('        width: Tokens.sizes.session.button\n        height: width' if slot=='session' else
+              source[source.index('        anchors.top: controls.bottom',start):source.index('\n\n        playing:',start)])
+    replace(file,source[start:end],'    Tensaki.Sticker {\n        slotName: "'+slot+'"\n'+geometry+'\n    }')
+for gif in ('kurukuru.gif','bongocat.gif'):
+    (shell/'assets'/gif).unlink()
+replace('modules/lock/LockSurface.qml','target: lockContent\n                    property: "scale"\n                    to: 1',
+        'target: lockContent\n                    property: "scale"\n                    to: Math.min(0.92, Math.max(0.72, root.screen.height / 1000), root.screen.width / Math.max(1, root.screen.height * lockContent.Tokens.sizes.lock.heightMult * lockContent.Tokens.sizes.lock.ratio))')

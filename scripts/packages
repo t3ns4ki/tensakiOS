@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+[[ $EUID -ne 0 ]] || { echo 'Use a build user.' >&2; exit 1; }
+base=$PWD
+export PKGDEST=${TENSAKIOS_PKGDEST:-$base/out/packages}
+export BUILDDIR=$base/.build/makepkg
+export MAKEFLAGS=-j1
+export PACKAGER='tensakiOS'
+export HOME="$base/.build/package-home"
+export XDG_CONFIG_HOME="$HOME/.config"
+mkdir -p "$PKGDEST" "$BUILDDIR" "$XDG_CONFIG_HOME/pacman"
+cat > "$XDG_CONFIG_HOME/pacman/makepkg.conf" <<'END'
+PACKAGER='tensakiOS'
+COMPRESSZST=(zstd -c -T1 -4 -)
+OPTIONS=(!strip docs !libtool !staticlibs emptydirs zipman purge !debug !lto)
+END
+for tree in "$base/.build/alpha" "$base/.build/work"; do
+ if [[ -d $tree/x86_64/airootfs/var/lib/pacman/local ]]; then
+ export BUILD_PACMAN_DB="$tree/x86_64/airootfs/var/lib/pacman"
+ export PACMAN=$base/scripts/package-info
+ break
+ fi
+done
+if (($#==0)); then set -- packages/tensakios-*; fi
+for recipe in "$@"; do
+  (cd "$recipe"; makepkg --nodeps --clean --force --noconfirm)
+done

@@ -1,0 +1,14 @@
+# Generated from scripts/components.py. Build inputs are locked in scripts/sources.lock.
+pkgname=libcava
+pkgver=1.0.0
+pkgrel=1
+pkgdesc='libcava for the tensakiOS Caelestia session'
+arch=('x86_64')
+license=('MIT')
+depends=('fftw' 'iniparser' 'ncurses')
+options=('!debug')
+package() {
+    local tree="$startdir/../../.build"
+    cp -a "$tree/cavaroot/." "$pkgdir/"
+    install -Dm644 "$tree/cava-1.0.0/LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

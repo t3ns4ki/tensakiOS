@@ -1,0 +1,13 @@
+# Generated from scripts/components.py. Build inputs are locked in scripts/sources.lock.
+pkgname=ttf-rubik-vf
+pkgver=2.3.0
+pkgrel=1
+pkgdesc='ttf-rubik-vf for the tensakiOS Caelestia session'
+arch=('x86_64')
+license=('OFL-1.1')
+depends=('fontconfig')
+options=('!debug')
+package() {
+    local tree="$startdir/../../.build"
+    cp -a "$tree/rubikroot/." "$pkgdir/"
+}

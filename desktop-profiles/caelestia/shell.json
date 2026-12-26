@@ -1,0 +1,13 @@
+{
+  "general": {
+    "logo":"tensakios",
+    "apps":{"terminal":["foot"],"explorer":["thunar"],"audio":["pavucontrol"],"playback":["mpv"]}
+  },
+  "paths":{"wallpaperDir":"/usr/share/backgrounds/tensakios"},
+  "launcher":{"favouriteApps":["foot","thunar","tensaki-settings","tensaki-software","firefox"]},
+  "lock":{"enabled":true},
+  "services":{"smartScheme":false,"clockFormat":"TwentyFourHour","weatherUnits":"Celsius","sensorUnits":"Celsius","visualiserBars":36},
+  "sidebar":{"enabled":true,"showOnHover":false},
+  "dashboard":{"mediaUpdateInterval":750,"resourceUpdateInterval":2000},
+  "appearance":{"anim":{"durations":{"scale":0.84}}}
+}

@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+pkgname=tensakios-welcome
+pkgver=0.1
+pkgrel=5
+pkgdesc='tensakiOS welcome'
+arch=('any')
+license=('GPL-3.0-or-later')
+depends=('tensakios-settings' 'tensakios-software')
+makedepends=('python' 'patch')
+options=('!debug')
+package() {
+    python3 "$startdir/../../scripts/payload.py" "$pkgname" "$pkgdir"
+}

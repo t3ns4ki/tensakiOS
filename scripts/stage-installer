@@ -1,0 +1,33 @@
+#!/bin/bash
+set -euo pipefail
+root=${1:?Live staging root}
+source=${2:-.build/calroot}
+[[ "$root" != "/" && -d "$source/usr/lib/calamares/modules/tensaki" ]]
+mkdir -p "$root"/{usr/{lib/tensakios,bin,share/{calamares,polkit-1/actions,applications}},etc/{polkit-1/rules.d,calamares}}
+cp -a "$source"/usr/lib/{libcalamares*.so*,calamares} "$root/usr/lib/"
+cp -a "$source"/usr/bin/calamares "$root/usr/bin/"
+cp -a "$source"/usr/share/calamares/qml "$root/usr/share/calamares/"
+cp -a "$source"/usr/share/locale "$root/usr/share/" 2>/dev/null || :
+cp -a installer/{settings.conf,modules,branding} "$root/etc/calamares/"
+dest=$root/etc/calamares/branding/tensakios
+cp branding/logo-white-512.png "$dest/logo.png"
+cp branding/logo-black-512.png "$dest/logo-black.png"
+cp branding/logo-white-1024.png "$dest/welcome.png"
+cp branding/symbol-white-256.png "$dest/symbol.png"
+mkdir -p "$root/usr/share/licenses/calamares"
+cp -a .build/calamares-3.3.14/{LICENSES,AUTHORS} "$root/usr/share/licenses/calamares/"
+install -m755 installer/installer "$root/usr/lib/tensakios/"
+install -m644 installer/catalog.json "$root/usr/lib/tensakios/"
+install -Dm644 -t "$root/usr/share/tensakios/screens" installer/screens/{hyprland,caelestia,gnome,plasma}.png
+install -m644 installer/installer.policy "$root/usr/share/polkit-1/actions/org.tensakios.install.policy"
+install -m644 installer/live.rules "$root/etc/polkit-1/rules.d/50-tensaki-live.rules"
+cat >"$root/usr/share/applications/tensakios-install.desktop" <<'DESKTOP'
+[Desktop Entry]
+Type=Application
+Name=Install tensakiOS
+Name[ru]=Установить tensakiOS
+Name[kk]=tensakiOS орнату
+Exec=tensaki-install
+Icon=tensakios
+Categories=System;
+DESKTOP

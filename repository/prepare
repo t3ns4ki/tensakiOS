@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Stage a mirror and configuration locally. Never upload anything.
+set -euo pipefail
+channel=${1:?testing or stable}
+[[ $channel = stable || $channel = testing ]]
+[[ ! -f out/trust/local-only ]] || { echo 'Local snapshot cannot be published.' >&2; exit 1; }
+[[ $(cat out/trust/channel) == "$channel" ]]
+[[ ${REPO_BASE:?provide the actual HTTPS root} =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._-]+)*$ ]]
+repo=out/repository/$channel/x86_64
+repository/verify "$repo" "${SIGNER:?trusted key fingerprint}"
+work=$(mktemp -d "$PWD/out/mirror-XXXXXXXX")
+mkdir -p "$work/data/$channel/x86_64"
+cp -L "$repo"/* "$work/data/$channel/x86_64/"
+cp out/trust/{repo.asc,signer} "$work/"
+printf '[tensakios]\nSigLevel = Required DatabaseRequired TrustedOnly\nServer = %s/%s/$arch\n' "$REPO_BASE" "$channel" >"$work/tensakios.conf"
+echo "$work"

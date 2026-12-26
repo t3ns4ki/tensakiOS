@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Run in a clean disposable Arch build VM. No signing key is required here.
+set -euo pipefail
+: "${SIGNER:?pass trusted public fingerprint}"
+[[ $SIGNER =~ ^[0-9A-F]{40}$ ]]
+[[ $EUID == 0 ]] || { echo 'Run this step as root in the build VM.' >&2;exit 1; }
+image=$(sed -n 's/^iso_version=//p' archiso/profiledef.sh)
+name="tensakiOS-$image-x86_64.iso"
+[[ ! -e out/$name && ! -e out/$name.sha256 && ! -e out/$name.origin ]] || {
+    echo "Keep the existing ISO. Use a clean output directory or a new image revision." >&2; exit 1;
+}
+mkdir -p .build out
+work=$(mktemp -d "$PWD/.build/archiso-XXXXXXXX")
+profile=$work/profile
+cp -a archiso "$profile"
+mkdir -p "$work/tree/iso"
+export GNUPGHOME="$work/verify"
+install -dm700 "$GNUPGHOME"
+scripts/stage-live "$profile/airootfs" "$work/tree/iso"
+channel=$(cat out/trust/channel)
+ring=$work/keyring
+install -dm700 "$ring"
+pacman-key --gpgdir "$ring" --init
+pacman-key --gpgdir "$ring" --populate archlinux
+pacman-key --gpgdir "$ring" --add out/trust/repo.asc
+pacman-key --gpgdir "$ring" --lsign-key "$SIGNER"
+sed -i "/^\\[options\\]/a GPGDir = $ring" "$profile/pacman.conf"
+cat >> "$profile/pacman.conf" <<END
+[tensakios]
+SigLevel = Required DatabaseRequired TrustedOnly
+Server = file://$work/tree/iso/tensakios/repo/$channel/\$arch
+END
+printf 'tensakios-%s\n' release branding wallpapers fastfetch settings about software update welcome recovery plymouth >>"$profile/packages.x86_64"
+cat >> "$profile/profiledef.sh" <<'END'
+file_permissions+=(["/usr/lib/tensakios/installer"]="0:0:755" ["/usr/bin/calamares"]="0:0:755")
+END
+# Generate Live locales inside the target on the glibc transaction.
+mkdir -p "$profile/airootfs/etc/pacman.d/hooks"
+printf '%s UTF-8\n' en_US.UTF-8 ru_RU.UTF-8 kk_KZ.UTF-8 > "$profile/airootfs/etc/locale.gen"
+cat > "$profile/airootfs/etc/pacman.d/hooks/95-tensakios-locales.hook" <<'END'
+[Trigger]
+Type = Package
+Operation = Install
+Target = glibc
+[Action]
+Description = Generating tensakiOS locales
+When = PostTransaction
+Exec = /usr/bin/locale-gen
+END
+cat > "$profile/airootfs/etc/pacman.d/hooks/96-live-release.hook" <<'END'
+[Trigger]
+Type = Package
+Operation = Install
+Target = tensakios-release
+[Action]
+Description = Applying Live image revision
+When = PostTransaction
+Exec = /usr/bin/install -m644 /etc/tensakios/live-release /etc/os-release
+END
+cp archiso/live-release "$profile/airootfs/etc/tensakios/live-release"
+mkarchiso -v -w "$work/tree" -o "$PWD/out" "$profile"
+install -m644 "$work/tree/iso/tensakios/pkglist.x86_64.txt" out/Live-pkglist.x86_64.txt
+scripts/checksum
+if [[ -n ${TENSAKIOS_GITHUB:-} ]]; then
+    python3 -B repository/github.py record "$profile/airootfs/usr/share/tensakios/trust"
+fi

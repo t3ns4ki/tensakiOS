@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+pkgname=tensakios-wallpapers
+pkgver=0.1
+pkgrel=1
+pkgdesc='tensakiOS wallpapers'
+arch=('any')
+license=('GPL-3.0-or-later')
+depends=('tensakios-branding')
+makedepends=('python' 'patch')
+options=('!debug')
+package() {
+    python3 "$startdir/../../scripts/payload.py" "$pkgname" "$pkgdir"
+}

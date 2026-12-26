@@ -1,0 +1,46 @@
+#!/usr/bin/python3
+"""Resolve the desktop against the original ISO package snapshot. Never use host config."""
+import base64,hashlib,json,os,subprocess as sp,sys,shutil
+from pathlib import Path as P
+os.chdir(P(__file__).resolve().parents[1])
+work=P('.build/a3').resolve()
+root=work/'root'
+conf=work/'gnome.conf'
+keys=work/'ring'
+keys.mkdir(exist_ok=True,mode=0o700)
+for name in ('pubring.gpg','trustdb.gpg'):
+    if not (keys/name).exists():shutil.copyfile(P('.build/verify')/name,keys/name)
+conf.write_text(f"""[options]
+Architecture = x86_64
+SigLevel = Required DatabaseOptional TrustedOnly
+LocalFileSigLevel = Required TrustedOnly
+GPGDir = {keys}
+LogFile = {work}/installation.log
+HookDir = {work}/hooks
+NoExtract = usr/share/locale/* !usr/share/locale/en*/* !usr/share/locale/ru/* !usr/share/locale/kk/*
+NoExtract = usr/share/ibus/dicts/emoji-*.dict !usr/share/ibus/dicts/emoji-ru.dict !usr/share/ibus/dicts/emoji-en.dict !usr/share/ibus/dicts/emoji-kk.dict
+NoExtract = usr/share/man/* usr/share/gtk-doc/* usr/share/help/* !usr/share/help/C/* !usr/share/help/ru/* !usr/share/help/kk/*
+""")
+(work/'hooks').mkdir(exist_ok=True)
+index=json.loads(P('.build/db.json').read_text())
+live=dict(line.strip().split()[:2] for line in open('out/Live-pkglist.x86_64.txt') if len(line.split())==2)
+cache=work/'verified'
+cache.mkdir(exist_ok=True)
+files=[]
+for line in (work/'gnome-set').read_text().splitlines():
+    pkg,ver,fn=line.split()
+    if pkg in live:
+        if live[pkg]!=ver:raise SystemExit('Snapshot mismatch for '+pkg)
+        continue
+    info=index[pkg]
+    if fn != info['FILENAME'][0] or P(fn).name!=fn:raise SystemExit('Unexpected archive name')
+    source=next((P(folder)/fn for folder in ('/var/cache/pacman/pkg','.build/downloads',work/'arch') if (P(folder)/fn).is_file()),None)
+    if not source:raise SystemExit('Missing '+fn)
+    with source.open('rb') as stream:
+        if hashlib.file_digest(stream,'sha256').hexdigest()!=info['SHA256SUM'][0]:raise SystemExit('Wrong SHA256 for '+fn)
+    path=cache/fn
+    if not path.exists():path.symlink_to(source.resolve())
+    (cache/(fn+'.sig')).write_bytes(base64.b64decode(info['PGPSIG'][0]))
+    files.append(path)
+(work/'gnome-files').write_text(''.join(str(f)+'\n' for f in files))
+print(len(files),'archives matched by version and SHA256. Signature verification follows in pacman.')

@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# Exercise a real pacman -Syu in a disposable root. Package 0.2 is a fixture.
+set -euo pipefail
+[[ $EUID != 0 ]]
+: "${GNUPGHOME:?use a disposable test key, never a public release key}"
+: "${SIGNER:?test key fingerprint}"
+: "${TEST_RING:?separate pacman verifier with Arch and test signer trusted}"
+[[ "$SIGNER" =~ ^[0-9A-F]{40}$ && "$TEST_RING" == /* ]]
+[[ -e out/trust/local-only && "$SIGNER" == "$(cat out/trust/signer)" ]]
+[[ ${1:-} == /* && ${2:-} == /* && -f $1.sig && -f $2.sig ]]
+tmp=$(mktemp -d "$PWD/.build/upgrade-XXXXXXXX")
+echo "Test directory $tmp"
+export HOME=$tmp/home
+export XDG_CONFIG_HOME=$HOME/.config
+mkdir -p "$tmp"/{recipe,mirror,root/var/lib/pacman,root/var/cache/pacman/pkg,home/.config}
+cat > "$tmp/pacman.conf" <<EOF
+[options]
+Architecture = x86_64
+SigLevel = Required DatabaseRequired TrustedOnly
+LocalFileSigLevel = Required TrustedOnly
+GPGDir = $TEST_RING
+LogFile = $tmp/pacman.log
+[tensakios]
+Server = file://$tmp/mirror
+EOF
+run_pm() {
+    [[ $tmp == "$PWD"/.build/upgrade-* && ! -L $tmp/root ]]
+    unshare -Ur -m --pid --fork --mount-proc pacman --config "$tmp/pacman.conf" --root "$tmp/root" --noconfirm "$@"
+}
+cp out/repository/testing/x86_64/tensakios-release-0.1-*.pkg.tar.zst{,.sig} "$tmp/mirror/"
+sed 's/0\.1/0.2/g' packages/tensakios-release/os-release > "$tmp/recipe/os-release"
+cat > "$tmp/recipe/PKGBUILD" <<'EOF'
+pkgname=tensakios-release
+pkgver=0.2
+pkgrel=1
+pkgdesc='Local test fixture only'
+arch=(any)
+depends=(filesystem)
+license=(GPL-3.0-or-later)
+package() { install -Dm644 "$startdir/os-release" "$pkgdir/etc/os-release"; }
+EOF
+(
+    cd "$tmp/recipe"
+    makepkg --nodeps --clean --noconfirm
+)
+(
+    cd "$tmp/mirror"
+    repo-add -s -k "$SIGNER" tensakios.db.tar.zst ./*.pkg.tar.zst
+)
+run_pm -U -- "$1" "$2"
+run_pm -Syu tensakios-release
+cmp "$tmp/root/etc/os-release" packages/tensakios-release/os-release
+cp "$tmp"/recipe/tensakios-release-0.2-*.pkg.tar.zst "$tmp/mirror/"
+(
+    cd "$tmp/mirror"
+    sleep 1
+    gpg --batch --local-user "$SIGNER" --detach-sign ./tensakios-release-0.2-*.zst
+    repo-add -s -k "$SIGNER" tensakios.db.tar.zst ./tensakios-release-0.2-*.zst
+)
+run_pm -Syu
+cmp "$tmp/root/etc/os-release" "$tmp/recipe/os-release"
+grep -qx ID=tensakios "$tmp/root/etc/os-release"
+run_pm -Q tensakios-release
+printf 'invalid' >> "$tmp"/mirror/tensakios-release-0.2-*.pkg.tar.zst
+if run_pm -U -- "$tmp"/mirror/tensakios-release-0.2-*.pkg.tar.zst >"$tmp/tamper.log" 2>&1; then
+    echo 'Invalid signature accepted' >&2
+    exit 1
+fi
+grep -Ei 'signature|invalid or corrupted' "$tmp/tamper.log"
+echo 'Upgrade with persistent ID and rejection of altered archive verified.'

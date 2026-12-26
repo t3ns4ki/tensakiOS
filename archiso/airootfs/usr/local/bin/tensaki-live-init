@@ -1,0 +1,28 @@
+#!/usr/bin/bash
+set -eu
+# Login on VT1 calls pam_systemd before the interactive shell starts.
+# /run is ephemeral. Safe Mode uses the unmodified TTY session type.
+if grep -qw 'tensakios.safe=1' /proc/cmdline; then
+    : > /run/tensakios-vt1.conf
+else
+    cat > /run/tensakios-vt1.conf <<'ENV'
+XDG_SESSION_TYPE DEFAULT=wayland OVERRIDE=wayland
+XDG_SEAT DEFAULT=seat0
+XDG_VTNR DEFAULT=1
+ENV
+fi
+# The Live account and home are provisioned separately by sysusers and tmpfiles.
+if [ ! -r /etc/tensakios/installer.conf ]; then
+    echo 'Missing installer configuration' >&2
+    exit 1
+fi
+install -m644 /etc/tensakios/installer.conf /etc/pacman.conf
+echo 'tensakiOS Live initialized'
+# Optional diagnostic signal to a virtual serial port only in a QEMU/KVM guest.
+# No service dependency, no physical COM probing and no change to console output.
+case "$(systemd-detect-virt --vm || true)" in
+    qemu|kvm)
+        if [ -c /dev/ttyS0 ]; then
+            timeout 1 /usr/bin/sh -c 'echo "tensakiOS Live initialized" >/dev/ttyS0' 2>/dev/null || :
+        fi ;;
+esac

@@ -1,0 +1,43 @@
+#!/bin/bash
+# Dedicated signer for the testing channel. Never stage secret material in a build tree.
+set -euo pipefail
+cd "$(dirname "$(realpath "$0")")/.."
+base=$PWD
+export GNUPGHOME="${TENSAKIOS_SIGNING_DIR:-$HOME/.local/share/tensakios-signing}"
+[[ "$GNUPGHOME" = /* && "$GNUPGHOME" != "$base"* && ! -L $GNUPGHOME ]]
+if [[ ! -d $GNUPGHOME ]]; then
+   (umask 077; mkdir -p -- "$GNUPGHOME")
+fi
+[[ "$(stat -c '%a:%u' "$GNUPGHOME")" == "700:$UID" ]]
+if [[ ${1:-} = --initialize ]];then
+   [[ -z "$(ls -A "$GNUPGHOME")" ]] || { echo "Refusing to replace an existing signer." >&2; exit 1; }
+   # Use the user's Secret Service vault for a new, high-entropy, dedicated passphrase.
+   # The passphrase is never put into argv, environment, files or output.
+   python3 -I - <<'PYKEY'
+import secrets,subprocess as sp
+password=secrets.token_urlsafe(48).encode()
+tag=secrets.token_hex(16)
+sp.run(['secret-tool','store','--label=tensakiOS testing repository signing key','application','tensakios-sign','key-id',tag],input=password,check=True,timeout=60)
+sp.run(['gpg','--batch','--pinentry-mode','loopback','--passphrase-fd','0','--quick-generate-key','tensakiOS testing repository','ed25519','sign','0'],input=password+b'\n',check=True,timeout=60)
+import os,pathlib
+(pathlib.Path(os.environ['GNUPGHOME'])/'vault-tag').write_text(tag+'\n')
+PYKEY
+fi
+mapfile -t fingerprints < <(gpg --batch --with-colons --list-secret-keys | awk -F: '$1=="sec"{primary=1} $1=="fpr" && primary {print $10;primary=0}')
+[[ ${#fingerprints[@]} = 1 && ${fingerprints[0]} =~ ^[0-9A-F]{40}$ ]]
+export SIGNER=${fingerprints[0]}
+if [[ ${1:-} = --initialize ]]; then echo "$SIGNER"; exit; fi
+[[ -s "$base/.build/a4/sign/out/packages/tensakios-release-0.1-4-any.pkg.tar.zst" ]]
+read -r tag <"$GNUPGHOME/vault-tag"
+[[ "$tag" =~ ^[0-9a-f]{32}$ ]]
+secret-tool lookup application tensakios-sign key-id "$tag" |
+   gpg --batch --pinentry-mode loopback --passphrase-fd 0 --local-user "$SIGNER" --detach-sign --output - "$base/.build/a4/sign/out/packages/tensakios-release-0.1-4-any.pkg.tar.zst" >/dev/null
+cd "$base/.build/a4/sign"
+if [[ -e "$base/out/alpha4/trust/signer" ]];then
+  grep -qx "$SIGNER" "$base/out/alpha4/trust/signer"
+fi
+[[ ! -e out/trust/local-only && ! -e "$base/out/alpha4/trust/local-only" ]]
+unset LOCAL_SNAPSHOT
+repository/sign testing
+mkdir -p "$base/out/alpha4"
+cp -a out/{repository,trust} "$base/out/alpha4/"
