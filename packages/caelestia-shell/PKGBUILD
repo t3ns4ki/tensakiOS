@@ -1,7 +1,7 @@
 # Generated from scripts/components.py. Build inputs are locked in scripts/sources.lock.
 pkgname=caelestia-shell
 pkgver=2.6.0
-pkgrel=6
+pkgrel=7
 pkgdesc='caelestia-shell for the tensakiOS Caelestia session'
 arch=('x86_64')
 license=('GPL-3.0-only')

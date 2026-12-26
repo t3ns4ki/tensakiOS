@@ -76,7 +76,9 @@ Scope {
         required property int size
         width:size; height:size
         readonly property color ink: shelf.foreground(backing)
+        readonly property bool files: /^(thunar|org\.gnome\.nautilus)$/i.test(desktopId)
         readonly property string path: {
+            if (files) return ""
             const name = app?.icon || ""
             if (["tensakios","tensakios-light","tensakios-dark"].includes(name) ||
                 /^tensaki-(welcome|settings|software|update|about|recovery|launchpad)$/.test(desktopId))
@@ -104,7 +106,23 @@ Scope {
         }
         Rectangle {
             anchors.fill:parent; anchors.margins:2
-            visible:!artwork.visible
+            visible:glyph.files
+            radius:width*.19
+            color:glyph.ink.r>.5 ? "#89bbff" : "#295aab"
+            Rectangle {
+                width:parent.width*.46;height:parent.height*.28;radius:height*.42
+                anchors.left:parent.left;anchors.leftMargin:parent.width*.12
+                y:parent.height*.23;color:glyph.ink.r>.5 ? "#133558" : "#ffffff"
+            }
+            Rectangle {
+                width:parent.width*.76;height:parent.height*.45;radius:height*.24
+                anchors.horizontalCenter:parent.horizontalCenter
+                y:parent.height*.34;color:glyph.ink.r>.5 ? "#133558" : "#ffffff"
+            }
+        }
+        Rectangle {
+            anchors.fill:parent; anchors.margins:2
+            visible:!glyph.files && !artwork.visible
             radius:width*.34
             color:Qt.rgba(glyph.ink.r,glyph.ink.g,glyph.ink.b,.12)
             Text {

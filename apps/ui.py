@@ -19,8 +19,11 @@ def later(fn,*args):
     GLib.idle_add(deliver)
 class Window(Gtk.ApplicationWindow):
     def __init__(self,app,page):
-        super().__init__(application=app,title='tensaki '+page.title(),default_width=740,default_height=610)
+        super().__init__(application=app,title='Tensaki '+page.title(),default_width=740,default_height=610)
         self.page=page; self.cfg=settings()
+        # Some compositors provide no server-side decorations.
+        self.bar=Gtk.HeaderBar(show_title_buttons=True,decoration_layout=':minimize,maximize,close')
+        self.set_titlebar(self.bar)
         STATE.mkdir(mode=0o700,parents=True,exist_ok=True)
         self.icon_monitor=Gio.File.new_for_path(str(STATE)).monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES,None)
         self.icon_monitor.connect('changed',self.icon_changed)
@@ -118,9 +121,9 @@ progressbar trough, progressbar progress {min-height:7px;border-radius:8px;}
         for edge in ('start','end','top','bottom'):getattr(root,'set_margin_'+edge)(22)
         header=Gtk.Box(spacing=12)
         # Keep the 4.36:1 wordmark at its intrinsic ratio without a square icon allocation.
-        logo=Gtk.DrawingArea(content_width=170,content_height=40,valign=Gtk.Align.CENTER)
+        logo=Gtk.DrawingArea(content_width=134,content_height=32,valign=Gtk.Align.CENTER)
         from gi.repository import GdkPixbuf
-        image=GdkPixbuf.Pixbuf.new_from_file_at_scale(str(SHARE/('logo-black-512.png' if self.light else 'logo-white-512.png')),170,40,True)
+        image=GdkPixbuf.Pixbuf.new_from_file_at_scale(str(SHARE/('logo-black-512.png' if self.light else 'logo-white-512.png')),134,32,True)
         def paint(area,cr,width,height):
             Gdk.cairo_set_source_pixbuf(cr,image,0,(height-image.get_height())/2)
             cr.paint()
@@ -131,16 +134,16 @@ progressbar trough, progressbar progress {min-height:7px;border-radius:8px;}
         popup=Gtk.Popover();items=vertical(4)
         for idx,page in enumerate(PAGES):
             if page==self.page:continue
-            items.append(self.button('tensaki '+TITLES[idx],lambda p=page:sp.Popen(['tensaki-'+p])))
+            items.append(self.button('Tensaki '+TITLES[idx],lambda p=page:sp.Popen(['tensaki-'+p])))
         popup.set_child(items);menu.set_popover(popup);header.append(menu)
-        root.append(header)
+        self.bar.set_title_widget(header)
         title=Gtk.Box(spacing=16,margin_top=20,margin_bottom=18)
         self.tick_id=None
         self.position=self.activity=0.
         self.intro=TOKENS['duration']/1000
         self.badge=Gtk.DrawingArea(content_width=62,content_height=62,valign=Gtk.Align.CENTER)
         self.badge.set_draw_func(self.draw);title.append(self.badge)
-        title.append(self.text('tensaki '+self.page.title(),'title'));root.append(title)
+        title.append(self.text('Tensaki '+self.page.title(),'title'));root.append(title)
         self.rows=[]
         self.form=vertical(TOKENS['space']);root.append(self.form)
         self.progress=Gtk.ProgressBar(margin_top=14,visible=False)
@@ -217,7 +220,7 @@ progressbar trough, progressbar progress {min-height:7px;border-radius:8px;}
     def welcome(self):
         self.form.append(self.text(self.say('Choose a theme. Open the menu to find updates, software and recovery tools.','Выбери тему. В меню доступны обновления, приложения и восстановление.','Тақырыпты таңдаңыз. Мәзірде жаңартулар, қолданбалар және қалпына келтіру құралдары бар.')))
         self.choice('theme',self.say('Theme','Тема','Тақырып'))
-        self.toggle('lowercase','lowercase UI')
+        self.toggle('lowercase',self.say('Lowercase labels','Подписи строчными буквами','Кіші әріптер'))
         self.form.append(self.button(self.say('Save and finish','Сохранить и завершить','Сақтау және аяқтау'),self.apply,True))
         self.form.append(self.text(self.say('Recommended apps','Рекомендуемые приложения','Ұсынылатын қолданбалар')))
         row=Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE,homogeneous=True)
@@ -247,7 +250,7 @@ progressbar trough, progressbar progress {min-height:7px;border-radius:8px;}
         for key,labels in [('theme',('Theme','Тема','Тақырып')),('wallpaper',('Wallpaper','Обои','Тұсқағаз')),('accent',('Accent','Акцент','Негізгі түс')),('secondary',('Secondary','Дополнительный цвет','Қосымша түс')),('performance',('Performance','Производительность','Өнімділік'))]:
             self.choice(key,self.say(*labels))
         self.toggle('motion',self.say('Animations','Анимации','Анимациялар'))
-        self.toggle('lowercase','lowercase UI')
+        self.toggle('lowercase',self.say('Lowercase labels','Подписи строчными буквами','Кіші әріптер'))
     def settings(self):
         search=Gtk.SearchEntry(placeholder_text=self.say('Search settings','Поиск настроек','Параметрлерді іздеу'))
         self.form.append(search)

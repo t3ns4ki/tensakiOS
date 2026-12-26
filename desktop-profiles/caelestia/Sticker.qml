@@ -3,7 +3,7 @@ import QtQuick
 import QtQuick.Controls
 import Quickshell
 import Quickshell.Io
-import Caelestia.Services
+import qs.services
 
 Item {
     id: tile
