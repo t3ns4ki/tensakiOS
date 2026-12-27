@@ -7,7 +7,7 @@ import os
 import re
 
 APPS = ('welcome','settings','software','update','about','recovery')
-ENTRIES = {'tensaki-'+key+'.desktop' for key in (*APPS,'launchpad')} | {'tensakios-install.desktop'}
+ENTRIES = {'tensaki-'+key+'.desktop' for key in (*APPS,'launchpad','start','tour')} | {'tensakios-install.desktop'}
 MARKER = 'X-tensakios-managed=true'
 MODES = ('dark','light')
 
@@ -97,7 +97,7 @@ def watch(session):
         nonlocal pending
         if pending:GLib.source_remove(pending)
         pending = GLib.timeout_add(230,update)
-    if edition in ('gnome','hyprland','labwc'):
+    if edition in ('gnome','m3e','hyprland','labwc'):
         schemas = Gio.SettingsSchemaSource.get_default()
         if schemas and schemas.lookup('org.gnome.desktop.interface',True):
             gnome = Gio.Settings.new('org.gnome.desktop.interface')

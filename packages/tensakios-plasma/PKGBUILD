@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 pkgname=tensakios-plasma
-pkgver=0.5
+pkgver=0.6
 pkgrel=1
 pkgdesc='tensakiOS plasma'
 arch=('any')

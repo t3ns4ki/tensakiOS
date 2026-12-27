@@ -66,9 +66,9 @@ class Images(unittest.TestCase):
     def test_release(self):
         release=P('packages/tensakios-release/os-release').read_text()
         self.assertEqual(dict(line.split('=',1) for line in release.splitlines()),{
-            'NAME':'"tensakiOS"','PRETTY_NAME':'"tensakiOS 0.5 Beta"','ID':'tensakios','ID_LIKE':'arch',
-            'VERSION':'"0.5 Beta"','VERSION_ID':'"0.5"','BUILD_ID':'rolling','RELEASE_TYPE':'development','LOGO':'tensakios'})
-        self.assertEqual(len(list(P('packages').glob('tensakios-*/PKGBUILD'))),15)
+            'NAME':'"tensakiOS"','PRETTY_NAME':'"tensakiOS 0.6 Beta"','ID':'tensakios','ID_LIKE':'arch',
+            'VERSION':'"0.6 Beta"','VERSION_ID':'"0.6"','BUILD_ID':'rolling','RELEASE_TYPE':'development','LOGO':'tensakios'})
+        self.assertEqual(len(list(P('packages').glob('tensakios-*/PKGBUILD'))),16)
         self.assertNotRegex(P('archiso/pacman.conf').read_text(),r'Never|TrustAll')
         self.assertIn('Required DatabaseRequired TrustedOnly',P('scripts/stage-live').read_text())
         self.assertIn('exec: [ tensaki ]',P('installer/settings.conf').read_text())

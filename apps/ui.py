@@ -5,7 +5,7 @@ from session import *
 from logic import about,history,backup,restore,check,packages,MANAGER
 import gi,threading,time
 gi.require_version('Gtk','4.0')
-from gi.repository import Gtk,Gdk,GLib,Gio
+from gi.repository import Gtk,Gdk,GLib,Gio,GObject
 TOKENS=json.loads((SHARE/'tokens.json').read_text())
 from motion import LoadingMotion,ease
 LOADING=LoadingMotion.load(SHARE)
@@ -19,10 +19,21 @@ def later(fn,*args):
     GLib.idle_add(deliver)
 class Window(Gtk.ApplicationWindow):
     def __init__(self,app,page):
-        super().__init__(application=app,title='Tensaki '+page.title(),default_width=740,default_height=610)
+        super().__init__(application=app,title='tensaki '+page.title(),default_width=740,default_height=610)
         self.page=page; self.cfg=settings()
         # Some compositors provide no server-side decorations.
         self.bar=Gtk.HeaderBar(show_title_buttons=True,decoration_layout=':minimize,maximize,close')
+        if edition_for(self.cfg)=='caelestia':
+            self.bar.set_show_title_buttons(False)
+            controls=Gtk.Box(spacing=1,valign=Gtk.Align.CENTER)
+            for color,icon,fn,label in [
+                ('red','window-close-symbolic',self.close,tr('Close','Закрыть','Жабу')),
+                ('yellow','window-minimize-symbolic',self.minimize,tr('Minimize','Свернуть','Кішірейту')),
+                ('green','window-maximize-symbolic',lambda:self.unmaximize() if self.is_maximized() else self.maximize(),tr('Maximize or restore','Развернуть или восстановить','Үлкейту не қалпына келтіру'))]:
+                btn=Gtk.Button(icon_name=icon,tooltip_text=label,css_classes=['traffic',color])
+                btn.connect('clicked',lambda _,f=fn:f())
+                controls.append(btn)
+            self.bar.pack_start(controls)
         self.set_titlebar(self.bar)
         STATE.mkdir(mode=0o700,parents=True,exist_ok=True)
         self.icon_monitor=Gio.File.new_for_path(str(STATE)).monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES,None)
@@ -40,10 +51,17 @@ class Window(Gtk.ApplicationWindow):
     def style(self):
         d=self.cfg
         self.light=d['theme']=='light'
-        self.palette=TOKENS[d['theme']].copy()
+        self.palette=looks.colors(d,TOKENS)
         accent=TOKENS['accents'][d['accent']][int(self.light)]
         self.palette['accent']=accent
         self.palette['secondary']=TOKENS['accents'][d['secondary']][int(self.light)]
+        if edition_for(d)=='m3e':
+            file=current_wallpaper(d,WALL/(d['wallpaper']+'.png'))
+            primary,secondary,extra=profiles.palette(d,file)
+            accent=profiles.tone(primary,self.light)
+            self.palette.update(accent=accent,secondary=profiles.tone(secondary,self.light),
+                                highlight=profiles.tone(extra,self.light))
+        else:self.palette['highlight']=accent
         self.color=Gdk.RGBA()
         self.color.parse(accent)
         self.motion=bool(d['motion'] and d['performance']!='lightweight' and Gtk.Settings.get_default().get_property('gtk-enable-animations'))
@@ -51,11 +69,16 @@ class Window(Gtk.ApplicationWindow):
 label {color:%(text)s;} .minor {color:%(secondary)s;font-size:15px;}
 .title {font-size:32px; font-weight:800;letter-spacing:-1.2px;}
 .brand {font-size:15px;font-weight:bold;}
+picture.wall {border-radius:16px;}
+button.chosen {outline:3px solid %(accent)s;outline-offset:-2px;}
+button.traffic {min-height:16px;min-width:16px;padding:0;margin:0 3px;border-radius:18px;color:#19191e;}
+button.red {background:#ff655c;} button.yellow {background:#ffbf44;} button.green {background:#42cb6e;}
+button.traffic image {opacity:0;} button.traffic:hover image,button.traffic:focus image {opacity:1;}
 .panel {background:%(surface)s;border-radius:22px;padding:18px;}
 button,entry,dropdown {border-radius:20px;min-height:34px;}
 button {background:%(surface)s;color:%(text)s;border:0;padding:4px 15px;}
 button:hover {outline:1px solid %(sub)s;}
-button:focus-visible, entry:focus-visible, switch:focus-visible {outline:2px solid %(accent)s;}
+button:focus-visible, entry:focus-visible, switch:focus-visible {outline:2px solid %(highlight)s;}
 button.primary,button.primary label,switch:checked,progress {background:%(accent)s;color:%(bg)s;}
 switch {min-width:52px;min-height:27px;border-radius:20px;}
 switch:checked slider {background:%(bg)s;}
@@ -88,7 +111,7 @@ progressbar trough, progressbar progress {min-height:7px;border-radius:8px;}
         if self.page=='settings' and label:
             self.rows.append((label.casefold(),r,self.form))
     def draw(self,area,cr,w,h):
-        rest=['Cookie9Sided','Cookie6Sided','Clover4Leaf','SoftBurst','Cookie12Sided','Cookie7Sided'][PAGES.index(self.page)]
+        rest=['Cookie9Sided','Cookie6Sided','Clover4Leaf','SoftBurst','Cookie12Sided','Cookie7Sided'][1 if self.page=='personalize' else PAGES.index(self.page)]
         cr.set_source_rgb(self.color.red,self.color.green,self.color.blue)
         LOADING.draw(cr,w,h,self.position,rest,ease(self.activity))
     def tick(self,area,clock):
@@ -134,7 +157,7 @@ progressbar trough, progressbar progress {min-height:7px;border-radius:8px;}
         popup=Gtk.Popover();items=vertical(4)
         for idx,page in enumerate(PAGES):
             if page==self.page:continue
-            items.append(self.button('Tensaki '+TITLES[idx],lambda p=page:sp.Popen(['tensaki-'+p])))
+            items.append(self.button('tensaki '+TITLES[idx],lambda p=page:sp.Popen(['tensaki-'+p])))
         popup.set_child(items);menu.set_popover(popup);header.append(menu)
         self.bar.set_title_widget(header)
         title=Gtk.Box(spacing=16,margin_top=20,margin_bottom=18)
@@ -143,7 +166,8 @@ progressbar trough, progressbar progress {min-height:7px;border-radius:8px;}
         self.intro=TOKENS['duration']/1000
         self.badge=Gtk.DrawingArea(content_width=62,content_height=62,valign=Gtk.Align.CENTER)
         self.badge.set_draw_func(self.draw);title.append(self.badge)
-        title.append(self.text('Tensaki '+self.page.title(),'title'));root.append(title)
+        name=self.say('Personalization','Персонализация','Даралау') if self.page=='personalize' else 'tensaki '+self.page.title()
+        title.append(self.text(name,'title'));root.append(title)
         self.rows=[]
         self.form=vertical(TOKENS['space']);root.append(self.form)
         self.progress=Gtk.ProgressBar(margin_top=14,visible=False)
@@ -213,10 +237,11 @@ progressbar trough, progressbar progress {min-height:7px;border-radius:8px;}
         item.connect('notify::active',lambda w,_:self.cfg.update({key:w.get_active()}))
         self.row(item,title)
     def apply(self):
+        update_wallpaper=settings()['wallpaper']!=self.cfg['wallpaper'] or edition_for(self.cfg) not in ('gnome','m3e')
         store(self.cfg)
         if self.page=='welcome':save(STATE/'welcomed','1')
         self.show_page()
-        self.job(lambda:adapters(self.cfg))
+        self.job(lambda:adapters(self.cfg,wallpaper=update_wallpaper))
     def welcome(self):
         self.form.append(self.text(self.say('Choose a theme. Open the menu to find updates, software and recovery tools.','Выбери тему. В меню доступны обновления, приложения и восстановление.','Тақырыпты таңдаңыз. Мәзірде жаңартулар, қолданбалар және қалпына келтіру құралдары бар.')))
         self.choice('theme',self.say('Theme','Тема','Тақырып'))
@@ -242,18 +267,47 @@ progressbar trough, progressbar progress {min-height:7px;border-radius:8px;}
         for amount in ('5%-','5%+'):
             tools.insert(self.button(('−' if amount.endswith('-') else '+')+'  '+self.say('Brightness','Яркость','Жарықтық'),lambda d=amount:sp.Popen(['brightnessctl','set',d])),-1)
         self.form.append(tools)
+    def material(self):
+        self.form.append(self.text('tensaki M3E Shell','brand'))
+        auto=Gtk.Switch(active=self.cfg['dynamic'],valign=Gtk.Align.CENTER)
+        self.row(auto,self.say('Colors from wallpaper','Цвета из обоев','Тұсқағаз түстері'))
+        auto.connect('notify::active',lambda w,_:self.cfg.update(dynamic=w.get_active()))
+        for name,title in [('primary',self.say('Primary','Основной цвет','Негізгі түс')),
+                           ('secondary',self.say('Secondary','Дополнительный цвет','Қосымша түс')),
+                           ('accent',self.say('Accent','Акцент','Акцент'))]:
+            key='m3e_'+name
+            picker=Gtk.ColorDialogButton(dialog=Gtk.ColorDialog(with_alpha=False,title=title))
+            rgba=Gdk.RGBA()
+            rgba.parse(self.cfg[key])
+            picker.set_rgba(rgba)
+            def select(w,_,role=key):
+                c=w.get_rgba()
+                self.cfg[role]=profiles.hexrgb((c.red,c.green,c.blue))
+            picker.connect('notify::rgba',select)
+            auto.bind_property('active',picker,'sensitive',GObject.BindingFlags.INVERT_BOOLEAN|GObject.BindingFlags.SYNC_CREATE)
+            self.row(picker,title)
+        self.toggle('intellihide',self.say('Hide dock on overlap','Скрывать док при перекрытии','Терезе жапқанда докты жасыру'))
     def appearance(self):
         self.quick_access()
         if self.page=='settings':
             self.choice('management',self.say('Window management','Управление окнами','Терезелерді басқару'))
-            if edition_for(self.cfg)=='caelestia':self.choice('dock',self.say('Dock size · px','Размер дока · px','Док өлшемі · px'))
+            if edition_for(self.cfg) in ('caelestia','m3e'):self.choice('dock',self.say('Dock size · px','Размер дока · px','Док өлшемі · px'))
+        if edition_for(self.cfg)=='m3e':self.material()
         for key,labels in [('theme',('Theme','Тема','Тақырып')),('wallpaper',('Wallpaper','Обои','Тұсқағаз')),('accent',('Accent','Акцент','Негізгі түс')),('secondary',('Secondary','Дополнительный цвет','Қосымша түс')),('performance',('Performance','Производительность','Өнімділік'))]:
+            if key in ('accent','secondary') and edition_for(self.cfg)=='m3e':continue
             self.choice(key,self.say(*labels))
         self.toggle('motion',self.say('Animations','Анимации','Анимациялар'))
         self.toggle('lowercase',self.say('Lowercase labels','Подписи строчными буквами','Кіші әріптер'))
+    def personalize(self):
+        import gallery
+        gallery.build(self)
     def settings(self):
         search=Gtk.SearchEntry(placeholder_text=self.say('Search settings','Поиск настроек','Параметрлерді іздеу'))
         self.form.append(search)
+        label=self.say('Personalization','Персонализация','Даралау')
+        entry=self.button(label,lambda:sp.Popen(['tensaki-personalize']))
+        self.form.append(entry)
+        self.rows.append(((label+' themes icons wallpaper темы значки обои').casefold(),entry,self.form))
         empty=self.text(self.say('No matches','Ничего не найдено','Сәйкестік жоқ'))
         empty.set_visible(False)
         self.form.append(empty)
@@ -404,7 +458,7 @@ progressbar trough, progressbar progress {min-height:7px;border-radius:8px;}
             self.ask(self.say('Restore the last tensakiOS settings backup?','Восстановить последнюю копию настроек tensakiOS?','tensakiOS параметрлерінің соңғы көшірмесін қалпына келтіру керек пе?'),lambda:self.job(lambda:(restore(),adapters(settings()))[0]))
         self.form.append(self.button(self.say('Restore settings','Восстановить настройки','Параметрлерді қалпына келтіру'),reset))
 if __name__=='__main__':
-    if os.geteuid()==0 or len(sys.argv)!=2 or sys.argv[1] not in PAGES:sys.exit(2)
+    if os.geteuid()==0 or len(sys.argv)!=2 or sys.argv[1] not in [*PAGES,'personalize']:sys.exit(2)
     page=sys.argv[1]
     GLib.set_prgname('tensaki-'+page)
     app=Gtk.Application(application_id='org.tensakios.'+page)

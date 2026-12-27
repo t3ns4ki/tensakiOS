@@ -8,12 +8,12 @@ ap.add_argument('iso',type=P)
 ap.add_argument('--signer',required=True,help='independently known local public signing fingerprint')
 ap.add_argument('--github',help='expected OWNER/REPO on production media only')
 args=ap.parse_args()
-beta=args.iso.name=='tensakiOS-0.5-beta-x86_64.iso'
+beta=args.iso.name=='tensakiOS-0.6-beta-x86_64.iso'
 alpha5=beta or args.iso.name=='tensakiOS-0.1-alpha5-x86_64.iso'
 alpha4=args.iso.name=='tensakiOS-0.1-alpha4-x86_64.iso'
 alpha3=args.iso.name=='tensakiOS-0.1-alpha3-x86_64.iso'
 upcoming=beta or alpha5 and args.iso.resolve().parent==P('out/alpha5-next').resolve()
-assets=P('out/beta') if beta else P('out/alpha5-next') if upcoming else P('out/alpha5') if alpha5 else P('out/alpha4') if alpha4 else P('out/alpha3') if alpha3 else P('out')
+assets=P('out/beta06') if beta else P('out/alpha5-next') if upcoming else P('out/alpha5') if alpha5 else P('out/alpha4') if alpha4 else P('out/alpha3') if alpha3 else P('out')
 trust=assets/'trust'
 
 def check(value,why):
@@ -29,6 +29,22 @@ channel=(trust/'channel').read_text().strip()
 check(channel in ('stable','testing'),'invalid channel')
 repo=assets/'repository'/channel/'x86_64'
 print(read('repository/verify',repo,args.signer,trust/'repo.asc').decode().strip(),flush=True)
+if beta:
+    def packaged(name,path):
+        files=list(repo.glob(f'tensakios-{name}-*.pkg.tar.zst'))
+        check(len(files)==1,'ambiguous or missing package: '+name)
+        return read('bsdtar','-xOf',files[0],path)
+    release=packaged('release','etc/os-release')
+    check(release==P('packages/tensakios-release/os-release').read_bytes() and
+          b'PRETTY_NAME="tensakiOS 0.6 Beta"' in release.splitlines(),'unexpected installed GNOME identity')
+    check(b'depend = gnome-tour' in packaged('gnome','.PKGINFO').splitlines() and
+          any(line.startswith(b'depend = tensakios-gnome>=') for line in packaged('m3e','.PKGINFO').splitlines()),
+          'GNOME Tour missing from one of the desktops')
+    check(b'/usr/lib/tensakios/tour.py' in packaged('settings','usr/bin/tensaki-tour'),'broken tour launcher')
+    for module in ['tour','start','gallery','profiles','session','ui','releases']:
+        check(packaged('settings','usr/lib/tensakios/'+module+'.py')==P('apps',module+'.py').read_bytes(),
+              'stale application in settings package: '+module)
+    print('Installed GNOME branding, GNOME Tour dependencies and desktop applications verified',flush=True)
 boot=read('xorriso','-indev',args.iso,'-report_el_torito','plain').decode()
 for firmware in ['BIOS','UEFI']:
     check(re.search('El Torito boot img .*?'+firmware+r'\s+y\s+',boot),firmware+' boot entry missing')
@@ -158,8 +174,8 @@ if alpha3 or alpha4 or alpha5:
     check(mode==b'drwxr-xr-x' and owner==b'0/0','incorrect owner of Live root')
     if alpha4 or alpha5:
         rev='5' if alpha5 else '4'
-        pkg_version='0.5-1' if beta else '0.1-'+rev
-        check(version==('0.5-beta' if beta else '0.1-alpha'+rev) and manifest['tensakios-release']==pkg_version,'invalid release')
+        pkg_version='0.6-1' if beta else '0.1-'+rev
+        check(version==('0.6-beta' if beta else '0.1-alpha'+rev) and manifest['tensakios-release']==pkg_version,'invalid release')
         for name in ['wireless-regdb','iw','sof-firmware','usbutils','mutter','gnome-settings-daemon','mesa','wpa_supplicant','linux-firmware-mediatek']:
             check(name in manifest,'missing '+name)
         for name in ['usr/local/bin/tensaki-prepare','etc/systemd/system/tensaki-keyring.timer','etc/systemd/system/tensaki-keyring.service']:
@@ -168,7 +184,7 @@ if alpha3 or alpha4 or alpha5:
             else:check(content(name)==(P('archiso/airootfs')/name).read_bytes(),'incorrect '+name)
         for name in ['Morph.js','show.qml']:
             check(content('etc/calamares/branding/tensakios/'+name)==(P('installer/branding/tensakios')/name).read_bytes(),'incorrect '+name)
-        check(content('usr/lib/calamares/modules/tensaki/libcalamares_viewmodule_tensaki.so')==P('.build/beta' if beta else '.build/a'+rev,'libcalamares_viewmodule_tensaki.so').read_bytes(),'stale module')
+        check(content('usr/lib/calamares/modules/tensaki/libcalamares_viewmodule_tensaki.so')==P('.build/beta06' if beta else '.build/a'+rev,'libcalamares_viewmodule_tensaki.so').read_bytes(),'stale module')
         check(content('etc/polkit-1/rules.d/50-tensaki-live.rules')==P('installer/live.rules').read_bytes(),'stale polkit')
         check(content('usr/share/polkit-1/actions/org.tensakios.install.policy')==P('installer/installer.policy').read_bytes(),'stale policy')
         check(b'confirmField' not in content('etc/calamares/branding/tensakios/tensaki.qml'),'manual confirmation field')
@@ -195,6 +211,7 @@ if args.github:
     check(content('usr/share/tensakios/trust/github').decode().strip()==args.github,'wrong repository')
     media=f'file:///var/lib/tensakios/repo/{channel}/$arch'.encode()
     web=f'https://raw.githubusercontent.com/{args.github}/pacman-{channel}/$arch'.encode()
+    if beta:web+=f'\nServer = https://cdn.jsdelivr.net/gh/{args.github}@pacman-{channel}/$arch'.encode()
     check(conf.count(media)==1 and content('usr/share/tensakios/trust/installed.conf')==conf.replace(media,web),
           'wrong package source for installed system')
 for line in squash('-lln','root','home','etc/pacman.d/gnupg','etc/ssh','usr/share/tensakios/trust').decode().splitlines():

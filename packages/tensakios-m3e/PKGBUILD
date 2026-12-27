@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+pkgname=tensakios-m3e
+pkgver=0.6
+pkgrel=1
+pkgdesc='tensaki M3E Shell · GNOME Wayland session'
+arch=('any')
+license=('GPL-3.0-or-later')
+depends=('tensakios-gnome>=0.6' 'tensakios-settings>=0.6' 'papirus-icon-theme' 'breeze-cursors' 'ttf-rubik-vf')
+options=('!debug')
+package() {
+    python3 "$startdir/../../scripts/payload.py" "$pkgname" "$pkgdir"
+}

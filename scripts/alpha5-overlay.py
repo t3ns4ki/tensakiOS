@@ -22,21 +22,22 @@ changes['etc/polkit-1/rules.d/50-tensaki-live.rules']=P('installer/live.rules')
 changes['etc/os-release']=P('archiso/live-release')
 changes['usr/lib/tensakios/installer']=P('installer/installer')
 changes['usr/lib/tensakios/catalog.json']=P('installer/catalog.json')
-for name in ('hyprland','caelestia','plasma','gnome'):
+for name in ('hyprland','caelestia','plasma','gnome','m3e'):
     changes['usr/share/tensakios/screens/'+name+'.png']=P('installer/screens',name+'.png')
 module='libcalamares_viewmodule_tensaki.so'
 changes['usr/lib/calamares/modules/tensaki/'+module]=work/module
 trust='usr/share/tensakios/trust/'
 for name in ['signer','channel','repo.asc']:
-    changes[trust+name]=P('out/beta/trust' if beta else 'out/alpha5-next/trust')/name
+    changes[trust+name]=P('out/beta06/trust' if beta else 'out/alpha5-next/trust')/name
 (work/'image').write_text('0.1-alpha5\n')
 changes[trust+'image']=work/'image'
 if beta:
     for name in ('github','installed.conf','image'):
-        changes[trust+name]=P('out/beta/trust')/name
-    assert changes[trust+'image'].read_text().strip()=='0.5-beta'
-    assert changes[trust+'installed.conf'].read_text()==pacconf.read_text().replace(
+        changes[trust+name]=P('out/beta06/trust')/name
+    assert changes[trust+'image'].read_text().strip()=='0.6-beta'
+    primary=pacconf.read_text().replace(
         'file:///var/lib/tensakios/repo/testing/$arch','https://raw.githubusercontent.com/t3ns4ki/tensakiOS/pacman-testing/$arch')
+    assert changes[trust+'installed.conf'].read_text() in (primary,primary+'Server = https://cdn.jsdelivr.net/gh/t3ns4ki/tensakiOS@pacman-testing/$arch\n')
 stage=work/'layer-next'
 # Override only the Live autostart in the transient media layer.
 autostart="etc/xdg/autostart/tensakios.desktop"
@@ -44,9 +45,11 @@ assert (stage/autostart).is_file() and not (stage/autostart).is_symlink()
 (stage/autostart).write_bytes(changes[autostart].read_bytes())
 obsolete={'etc/systemd/system/multi-user.target.wants/tensaki-keyring.service',trust+'local-only'}
 old=tuple('var/lib/pacman/local/tensakios-'+pkg for pkg in ('release-0.1-4','settings-0.1-2','welcome-0.1-1'))
-for name in ['ui.py','logic.py','session.py','releases.py','tensaki_icons.py','motion.py','desktop.py','desktop_ui.py']:
+for name in ['profiles.py','looks.py','tour.py','start.py','gallery.py','ui.py','logic.py','session.py','releases.py','tensaki_icons.py','motion.py','desktop.py','desktop_ui.py']:
     changes['usr/local/lib/tensakios/'+name]=P('apps')/name
-for pkg in (('release-0.5-1','settings-0.5-1','welcome-0.1-5') if beta else ('release-0.1-5','settings-0.1-9','welcome-0.1-5')):
+live_versions=dict(line.split() for line in (work/'live-packages-next').read_text().splitlines())
+for name in ('release','settings','welcome'):
+    pkg=name+'-'+live_versions['tensakios-'+name]
     assert (stage/'var/lib/pacman/local'/('tensakios-'+pkg)/'desc').is_file()
 staged={str(f.relative_to(stage)) for f in stage.rglob('*')}
 

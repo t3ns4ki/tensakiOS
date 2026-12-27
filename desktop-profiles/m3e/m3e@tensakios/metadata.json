@@ -1,0 +1,9 @@
+{
+  "uuid": "m3e@tensakios",
+  "name": "tensaki M3E Shell",
+  "description": "An adaptive desktop for the GNOME + M3E session.",
+  "shell-version": ["51"],
+  "session-modes": ["tensakim3e"],
+  "settings-schema": "org.tensakios.m3e",
+  "version": 1
+}

@@ -1,9 +1,10 @@
 {
  "base": ["base","linux-firmware","sof-firmware","intel-ucode","amd-ucode","mkinitcpio","grub","efibootmgr","dosfstools","e2fsprogs","btrfs-progs","sudo","os-prober","networkmanager","bluez","bluez-utils","wireless-regdb","iw","wpa_supplicant","archlinux-keyring","pipewire","pipewire-alsa","pipewire-pulse","wireplumber","flatpak","mesa","vulkan-intel","vulkan-radeon","libva-intel-driver","intel-media-driver","power-profiles-daemon","ttf-dejavu","noto-fonts","noto-fonts-emoji","tensakios-release","tensakios-branding","tensakios-wallpapers","tensakios-settings","tensakios-welcome","tensakios-software","tensakios-update","tensakios-about","tensakios-recovery","tensakios-plymouth","tensakios-fastfetch"],
  "profiles": {
-    "hyprland": {"service":"greetd","name":"Hyprland Pure","exclusive":"waybar"},
-    "caelestia": {"service":"greetd","name":"Hyprland Caelestia","exclusive":"caelestia-shell"},
-    "gnome": {"service":"gdm","name":"GNOME","exclusive":"gnome-shell"},
+    "hyprland": {"service":"greetd","name":"Hyprland (Pure)","exclusive":"waybar"},
+    "caelestia": {"service":"greetd","name":"Hyprland + Caelestia","exclusive":"caelestia-shell"},
+    "gnome": {"service":"gdm","name":"GNOME (Pure)","exclusive":"gnome-shell"},
+    "m3e": {"service":"gdm","name":"GNOME + M3E","exclusive":"tensakios-m3e"},
     "plasma": {"service":"sddm","name":"KDE Plasma","exclusive":"plasma-desktop"}
  },
  "apps":["firefox","libreoffice-fresh","vlc","gimp","thunderbird","krita"],

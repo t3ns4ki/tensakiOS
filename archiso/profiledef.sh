@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 iso_name=tensakiOS
-iso_version=0.5-beta
-iso_label=TENSAKI_05B
+iso_version=0.6-beta
+iso_label=TENSAKI_06B
 iso_publisher=tensakiOS
-iso_application="tensakiOS 0.5 Beta"
+iso_application="tensakiOS 0.6 Beta"
 arch=x86_64
 install_dir=tensakios
 bootmodes=(bios.syslinux uefi.grub)

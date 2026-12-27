@@ -2,5 +2,11 @@
 window#waybar {color:#eee;background:#151515;border-radius:18px;}
 #workspaces button {padding:0 9px; color:#ccc;border-radius:16px;}
 #workspaces button.active {background:#f6f6f6;color:#141414;}
-#custom-menu {margin-left:16px;font-weight:bold;}
+#custom-menu {
+  margin: 3px 0 3px 6px;
+  min-width: 38px;
+  border-radius: 16px;
+  background: #d4c4ff url("/usr/share/tensakios/symbol-black-128.png") center / 19px 19px no-repeat;
+}
+#custom-menu:hover { background-color: #9ce0d6; }
 #custom-power {margin-right:16px;}

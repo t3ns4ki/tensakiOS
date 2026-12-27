@@ -21,9 +21,10 @@
     "custom/power"
   ],
   "custom/menu": {
-    "format": "tensakiOS",
-    "on-click": "fuzzel",
-    "on-click-right": "tensaki-settings"
+    "format": " ",
+    "tooltip-format": "tensaki Start",
+    "on-click": "tensaki-start",
+    "on-click-right": "fuzzel"
   },
   "network": {
     "format-wifi": "{essid} · {signalStrength}%",

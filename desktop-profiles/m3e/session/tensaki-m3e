@@ -1,0 +1,13 @@
+#!/bin/sh
+# An interrupted extension start or unknown shell ABI always has a plain GNOME path.
+marker="${XDG_CACHE_HOME:-$HOME/.cache}/tensakios/m3e-starting"
+case "$(LC_ALL=C /usr/bin/gnome-shell --version)" in
+    "GNOME Shell 51."*) compatible=yes ;;
+    *) compatible=no ;;
+esac
+if [ "$compatible" = yes ] && [ ! -e "$marker" ] && [ -r /usr/share/gnome-shell/extensions/m3e@tensakios/extension.js ];then
+    exec /usr/bin/gnome-session --session=tensakim3e
+fi
+if [ -f "$marker" ]; then mv -f -- "$marker" "$marker.failed"; fi
+export XDG_CURRENT_DESKTOP=GNOME XDG_SESSION_DESKTOP=gnome DESKTOP_SESSION=gnome
+exec /usr/bin/gnome-session --session=gnome

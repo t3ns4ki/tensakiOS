@@ -7,7 +7,7 @@ old=e1e520ee9095ef124d5e1a57f82ee117efe3b941ba8264e98e66cf9d0a267613
 folder=out
 if [[ ${TENSAKI_NEXT:-} == 1 ]];then folder=out/alpha5-next;fi
 base_iso=$iso
-if [[ ${TENSAKIOS_BETA:-} == 1 ]];then folder=out/beta;iso=tensakiOS-0.5-beta-x86_64.iso;fi
+if [[ ${TENSAKIOS_BETA:-} == 1 ]];then folder=out/beta06;iso=tensakiOS-0.6-beta-x86_64.iso;fi
 read -r hash _ <"$folder/$iso.sha256"
 [[ "$hash" =~ ^[0-9a-f]{64}$ && "$hash" != "$old" ]]
 dest=".build/a5/transfer/${hash:0:12}"

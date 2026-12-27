@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import Gio from 'gi://Gio';
+import St from 'gi://St';
 import Meta from 'gi://Meta';
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
 
@@ -7,6 +8,13 @@ export default class Tiles extends Extension {
     enable() {
         this.settings = new Gio.Settings({schema_id: 'org.tensakios.windows'});
         this.events = [];
+        const st = St.Settings.get();
+        if ('slow_down_factor' in st) {
+            this.speed = st.slow_down_factor;
+            const apply = () => { st.slow_down_factor = this.settings.get_double('animation-factor'); };
+            this.events.push([this.settings, this.settings.connect('changed::animation-factor', apply)]);
+            apply();
+        }
         for (const [target, signal] of [[this.settings, 'changed::tiling'],
             [global.workspace_manager,'active-workspace-changed'],
             ...['map','destroy','minimize','unminimize'].map(s=>[global.window_manager,s])])
@@ -44,6 +52,7 @@ export default class Tiles extends Extension {
         for (const [target,id] of this.events) target.disconnect(id);
         if (this.pending) global.compositor.get_laters().remove(this.pending);
         this.pending=0;
+        if (this.speed !== undefined) St.Settings.get().slow_down_factor = this.speed;
         this.settings=null;
         this.events=[];
     }

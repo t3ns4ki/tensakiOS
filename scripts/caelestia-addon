@@ -42,6 +42,7 @@ replace('modules/launcher/items/AppItem.qml','source: Quickshell.iconPath(root.m
                 : Quickshell.iconPath(root.modelData?.icon, "image-missing")''')
 target=shell/'tensaki'
 target.mkdir(exist_ok=True)
+shutil.copyfile(base/'desktop-profiles/caelestia/WindowControls.qml',target/'WindowControls.qml')
 shutil.copyfile(base/'desktop-profiles/caelestia/TensakiShelf.qml',target/'TensakiShelf.qml')
 shutil.copyfile(base/'installer/branding/tensakios/Morph.js',target/'Morph.js')
 # Two decorative slots. Leave the lock surface and functional animations intact.

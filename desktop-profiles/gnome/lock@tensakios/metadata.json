@@ -1,1 +1,1 @@
-{"uuid":"lock@tensakios","name":"tensakiOS Lock","description":"Show the tensakiOS wordmark below the GNOME lock clock.","shell-version":["51"],"session-modes":["unlock-dialog","user"],"version":1}
+{"uuid":"lock@tensakios","name":"tensakiOS Lock","description":"Show the tensakiOS wordmark on the GNOME lock and unlock screens.","shell-version":["51"],"session-modes":["unlock-dialog","user"],"version":1}

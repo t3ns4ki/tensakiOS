@@ -9,6 +9,7 @@ color-scheme='prefer-dark'
 accent-color='slate'
 
 [org.gnome.shell]
+welcome-dialog-last-shown-version='51'
 enabled-extensions=['tensaki-icons@tensakios','lock@tensakios','tiles@tensakios']
 
 [org.gnome.login-screen]

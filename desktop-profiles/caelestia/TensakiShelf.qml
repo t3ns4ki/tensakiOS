@@ -216,6 +216,39 @@ Scope {
             Behavior on color {ColorAnimation{duration:shelf.speed}}
         }
     }
+    // One small, non-focusable surface follows the active window. No compositor plugin.
+    PanelWindow {
+        id: controls
+        readonly property var client: Hypr.activeToplevel
+        readonly property var target: client?.wayland ?? null
+        readonly property var frame: client?.lastIpcObject ?? null
+        screen: Quickshell.screens.find(s => s.name===client?.monitor?.name) ?? null
+        visible: !!screen && !SessionManager.locked && !shelf.open && !shelf.menu &&
+                 !!target && target.activated && !target.fullscreen && !target.minimized &&
+                 !!frame?.at && frame.mapped && !frame.hidden && !target.appId?.startsWith("org.tensakios.")
+        color: "transparent"
+        implicitWidth: 89
+        implicitHeight: 30
+        anchors { left: true; top: true }
+        margins.left: Math.round(Math.max(2,Math.min((screen?.width ?? 1280)-93,
+                                           (frame?.at?.[0] ?? 0) - (screen?.x ?? 0) + 8)))
+        margins.top: Math.round(Math.max(2,(frame?.at?.[1] ?? 0) - (screen?.y ?? 0) - 32))
+        WlrLayershell.namespace: "tensakios-window-controls"
+        WlrLayershell.layer: WlrLayer.Top
+        WlrLayershell.exclusionMode: ExclusionMode.Ignore
+        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+        Rectangle {
+            anchors.fill: parent
+            color: shelf.surface
+            radius: 15
+            WindowControls {
+                anchors.centerIn: parent
+                handle: controls.target
+                speed: shelf.speed
+                ru: shelf.ru
+            }
+        }
+    }
     PanelWindow {
         id:dock
         color:"transparent"
@@ -249,8 +282,9 @@ Scope {
                 ToolButton {
                     id:launch
                     Layout.preferredWidth:shelf.unit;Layout.preferredHeight:shelf.unit
-                    Accessible.name:"Launchpad";ToolTip.text:"Launchpad";ToolTip.visible:hovered
-                    onClicked:shelf.toggle()
+                    Accessible.name:shelf.tr2("Пуск","Start");ToolTip.text:Accessible.name;ToolTip.visible:hovered
+                    onClicked:Quickshell.execDetached(["tensaki-start"])
+                    TapHandler { acceptedButtons:Qt.RightButton; onTapped:shelf.toggle() }
                     background:Canvas {
                         property real phase:launch.hovered?2:1
                         Behavior on phase{NumberAnimation{duration:shelf.speed}}
@@ -258,10 +292,14 @@ Scope {
                         onPaint:{const c=getContext("2d");Morph.paint(c,width,height,phase)}
                     }
                     contentItem:Item {
-                        Grid {
-                        columns:3;spacing:3
-                        anchors.centerIn:parent
-                        Repeater{model:9;Rectangle{width:Math.round(shelf.unit/10);height:width;radius:width/2;color:"#171717"}}
+                        Image {
+                            anchors.centerIn:parent
+                            width:Math.round(shelf.unit*0.55)
+                            height:width
+                            fillMode:Image.PreserveAspectFit
+                            source:"file:///usr/share/tensakios/symbol-black-128.png"
+                            smooth:true
+                            mipmap:true
                         }
                     }
                 }

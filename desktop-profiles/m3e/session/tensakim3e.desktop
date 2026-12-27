@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=GNOME + M3E
+Comment=tensaki M3E Shell
+Type=Application
+TryExec=/usr/bin/tensaki-m3e
+Exec=/usr/bin/tensaki-m3e
+DesktopNames=tensakim3e:GNOME
+X-GDM-SessionRegisters=true

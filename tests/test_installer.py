@@ -96,7 +96,8 @@ class Planning(unittest.TestCase):
         for profile,details in C['profiles'].items():
             selected=set(I['packages'](request(profiles=profile,kernel='both',nvidia=True)))
             self.assertTrue({'linux','linux-lts','linux-headers','linux-lts-headers','nvidia-open-dkms'}<=selected)
-            self.assertEqual(selected & {'tensakios-'+key for key in C['profiles']},{'tensakios-'+profile})
+            self.assertEqual(selected & {'tensakios-'+key for key in C['profiles']},{'tensakios-'+profile}|({'tensakios-gnome'} if profile=='m3e' else set()))
+            if profile=='m3e':selected.add('gnome-shell')
             selected.add(details['exclusive'])
             if profile in ('hyprland','caelestia'):selected.add('hyprland')
             I['validate_selection'](selected,profile)

@@ -52,6 +52,19 @@ done
         subprocess.run(['patch','-s','-p1','-i',str(BASE/'upstream/hyfetch/tensakios.patch')],cwd=root/'usr/bin',check=True)
         (root/'usr/bin/neowofetch').symlink_to('neofetch')
         copy('upstream/hyfetch/vendor/LICENSE.md','usr/share/licenses/tensakios-fastfetch/Neowofetch')
+    elif name=='m3e':
+        src='desktop-profiles/m3e/'
+        for theme,ink in [('light','white'),('dark','black')]:
+            copy(f'branding/symbol-{ink}.svg','usr/share/gnome-shell/extensions/m3e@tensakios/'+theme+'.svg')
+        for f in ('extension.js','metadata.json','palette.js','dock.js','style.js'):
+            copy(src+'m3e@tensakios/'+f,'usr/share/gnome-shell/extensions/m3e@tensakios/'+f)
+        for f,dst in [('tensakim3e.desktop','share/wayland-sessions/'),
+                      ('tensakim3e.session','share/gnome-session/sessions/'),
+                      ('tensakim3e.conf','lib/systemd/user/gnome-session@tensakim3e.target.d/'),
+                      ('tensakim3e.json','share/gnome-shell/modes/')]:
+            copy(src+'session/'+f,'usr/'+dst+f)
+        copy(src+'session/tensaki-m3e','usr/bin/tensaki-m3e',0o755)
+        copy(src+'org.tensakios.m3e.gschema.xml','usr/share/glib-2.0/schemas/org.tensakios.m3e.gschema.xml')
     elif name in ('gnome','plasma','hyprland','caelestia'):
         if name in ('hyprland','caelestia'):
             title='Hyprland Pure' if name=='hyprland' else 'Hyprland + Caelestia'
@@ -72,6 +85,7 @@ DesktopNames=Hyprland
                 copy('desktop-profiles/gnome/tensaki-icons@tensakios/'+f,'usr/share/gnome-shell/extensions/tensaki-icons@tensakios/'+f)
             copy('desktop-profiles/gnome/90_tensakios.gschema.override','usr/share/glib-2.0/schemas/90_tensakios.gschema.override')
         elif name=='plasma':
+            copy('desktop-profiles/plasma/start.js',share+'plasma-start.js')
             for f in ('metadata.json','contents/code/main.js'):
                 copy('desktop-profiles/plasma/tiles/'+f,'usr/share/kwin/scripts/tensakitiles/'+f)
             copy('desktop-profiles/plasma/tensakios.colors','usr/share/color-schemes/tensakios.colors')
@@ -88,7 +102,7 @@ DesktopNames=Hyprland
             launcher('power','session.py --power')
     elif name in ('settings','welcome','software','update','about','recovery'):
         if name=='settings':
-            for f in ('session.py','ui.py','logic.py','releases.py','tensaki_icons.py','motion.py','desktop.py','desktop_ui.py'):copy('apps/'+f,'usr/lib/tensakios/'+f)
+            for f in ('tour.py','start.py','gallery.py','looks.py','profiles.py','session.py','ui.py','logic.py','releases.py','tensaki_icons.py','motion.py','desktop.py','desktop_ui.py'):copy('apps/'+f,'usr/lib/tensakios/'+f)
             subprocess.run([BASE/'scripts/app-icons',root],check=True)
             write('etc/xdg/autostart/tensaki-icons.desktop','[Desktop Entry]\nType=Application\nName=tensakiOS\nExec=tensaki-session --icons\nOnlyShowIn=GNOME;KDE;\nNoDisplay=true\n')
             for f in ('tokens.json','shapes.json','loading.json'):copy('themes/'+f,share+f)
@@ -97,10 +111,38 @@ DesktopNames=Hyprland
             copy('apps/manage','usr/lib/tensakios/manage',0o755)
             copy('apps/manage.policy','usr/share/polkit-1/actions/org.tensakios.manage.policy')
             copy('apps/autostart.desktop','etc/xdg/autostart/tensakios.desktop')
+            copy('desktop-profiles/hyprland/tensaki-waybar.service','usr/lib/systemd/user/tensaki-waybar.service')
             copy('desktop-profiles/hyprland.lua',share+'hyprland.lua')
             copy('desktop-profiles/tensaki-hypr','usr/bin/tensaki-hypr',0o755)
             copy('desktop-profiles/greetd.toml',share+'greetd.toml')
             launcher('session','session.py')
+            launcher('start','start.py')
+            launcher('tour','tour.py')
+            write('usr/share/applications/tensaki-tour.desktop','''[Desktop Entry]
+Type=Application
+Name=tensakiOS Tour
+Name[ru]=Тур по tensakiOS
+Exec=tensaki-tour
+Icon=tensakios
+StartupWMClass=org.tensakios.tour
+Categories=Utility;
+Terminal=false
+''')
+            launcher('personalize','ui.py personalize')
+            subprocess.run([BASE/'scripts/look-assets',root],check=True)
+            entry="""[Desktop Entry]
+Type=Application
+Name=tensaki Start
+Name[ru]=Пуск
+Exec=tensaki-start
+StartupWMClass=org.tensakios.start
+Icon=tensakios
+Categories=Utility;
+X-KDE-Shortcuts=Meta+Shift+Space
+Terminal=false
+"""
+            for folder in ('applications','kglobalaccel'):
+                write('usr/share/'+folder+'/tensaki-start.desktop',entry)
         if name=='update':launcher('releases','releases.py')
         launcher(name,'ui.py '+name)
         categories={'settings':'Settings','welcome':'Utility','software':'System','update':'System','about':'System','recovery':'System'}

@@ -45,3 +45,18 @@ class Beta(unittest.TestCase):
         im.paste('blue',(256,0,512,128))
         for x,color in [(0,(255,0,0)),(1,(0,0,255))]:
             self.assertEqual(sticker.picture(im,1,x,.5).getpixel((110,110))[:3],color)
+
+class TransferErrors(unittest.TestCase):
+    def test_bounded_network_failure(self):
+        import runpy
+        from unittest.mock import MagicMock
+        m=runpy.run_path('apps/manage')
+        tail='failed retrieving file: Operation too slow\nfailed to commit transaction (download library error)'
+        for action,reason,calls in [(['-Syu'],tail,3),(['-R'],tail,1),
+                (['-Syu'],'invalid signature',1),(['-Syu'],'filesystem full',1)]:
+            proc=MagicMock(stderr=[reason])
+            proc.wait.return_value=1
+            with patch('subprocess.Popen') as launch,patch('time.sleep'),patch('builtins.print'):
+                launch.return_value.__enter__.return_value=proc
+                self.assertEqual(m['apply'](action),1)
+                self.assertEqual(launch.call_count,calls)

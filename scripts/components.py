@@ -21,7 +21,7 @@ for name,version,license,deps,staging,source,alias in table:
     (path/'PKGBUILD').write_text(f"""# Generated from scripts/components.py. Build inputs are locked in scripts/sources.lock.
 pkgname={name}
 pkgver={version}
-pkgrel={5 if name=='caelestia-shell' else 2 if name=='quickshell-git' else 1}
+pkgrel={8 if name=='caelestia-shell' else 2 if name=='quickshell-git' else 1}
 pkgdesc='{name} for the tensakiOS Caelestia session'
 arch=('x86_64')
 license=('{license}')

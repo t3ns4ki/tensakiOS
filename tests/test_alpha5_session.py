@@ -60,7 +60,7 @@ class Preferences(unittest.TestCase):
         for theme in ('light','dark'):
             self.calls.clear()
             session.caelestia(dict(self.data,theme=theme),self.root/'black.png',False)
-            self.assertIn(('caelestia','scheme','set','-n','dynamic','-m',theme,'-v','monochrome'),self.calls)
+            self.assertIn(('caelestia','scheme','set','-n','dynamic','-m',theme,'-v','tonalspot'),self.calls)
             self.assertIn(('gsettings','set','org.gnome.desktop.interface','color-scheme','prefer-'+theme),self.calls)
             self.assertTrue(any('--no-smart' in c for c in self.calls))
     def test_gnome_and_plasma(self):

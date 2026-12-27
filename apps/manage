@@ -1,6 +1,6 @@
 #!/usr/bin/python3 -I
 """Small polkit boundary. Package arguments are identifiers, never flags or files."""
-import os,re,sys
+import os,re,sys,subprocess,time
 def transaction(args):
     if args==['upgrade']:return ['-Syu']
     if len(args)!=2 or not re.fullmatch('[a-z0-9_@][a-z0-9+_.@-]{0,127}',args[1]):raise ValueError('Invalid package')
@@ -9,7 +9,31 @@ def transaction(args):
     if action=='remove' and name not in {'base','linux','linux-lts','pacman','sudo','glibc','systemd','polkit','networkmanager','grub','filesystem'} and not name.startswith('tensakios-'):
         return ['-R','--',name]
     raise ValueError('Operation blocked')
+def retry_download(args,tail):
+    return (args[0]=='-Syu' and 'failed retrieving file' in tail and
+            any(stage in tail for stage in ('failed to commit transaction (download library error)',
+                                             'failed to synchronize all databases')) and
+            not any(word in tail.lower() for word in ('signature','corrupt','untrusted','invalid key')) and
+            (any(reason in tail for reason in ('Operation too slow','Connection reset',
+                'Could not resolve host','Connection timed out','Timeout was reached')) or
+             bool(re.search(r'returned error: (?:429|50[0234])\b',tail))))
+
+def apply(args):
+    # Only retry a failed fetch before libalpm starts changing installed packages.
+    env={'PATH':'/usr/bin','HOME':'/root','LANG':'C.UTF-8'}
+    for attempt in range(3):
+        tail=''
+        with subprocess.Popen(['/usr/bin/pacman','--noconfirm','--color','never',*args],
+                env=env,stderr=subprocess.PIPE,text=True,errors='replace') as proc:
+            for line in proc.stderr:
+                tail=(tail+line)[-4096:]
+                print(line,end='',file=sys.stderr,flush=True)
+            status=proc.wait()
+        if not status or attempt==2 or not retry_download(args,tail):return status
+        print('Network transfer interrupted. Retrying download (%d/2)…'%(attempt+1),flush=True)
+        time.sleep(2**(attempt+1))
+
 if __name__=='__main__':
     if os.geteuid()!=0:sys.exit('Use polkit')
     os.chdir('/')
-    os.execve('/usr/bin/pacman',['pacman','--noconfirm','--color','never',*transaction(sys.argv[1:])],{'PATH':'/usr/bin','HOME':'/root','LANG':'C.UTF-8'})
+    sys.exit(apply(transaction(sys.argv[1:])))

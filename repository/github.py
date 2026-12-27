@@ -59,6 +59,7 @@ def configure(trust):
     require(public_repo(source.repo) == source.repo, 'Use canonical GitHub owner/repository casing')
     config = (BASE / 'archiso/pacman.conf').read_text().rstrip()
     server = f'https://raw.githubusercontent.com/{source.repo}/pacman-{source.channel}/$arch'
+    server += f'\nServer = https://cdn.jsdelivr.net/gh/{source.repo}@pacman-{source.channel}/$arch'
     (trust / 'installed.conf').write_text(
         config + '\n[tensakios]\nSigLevel = Required DatabaseRequired TrustedOnly\nServer = ' + server + '\n')
     (trust / 'github').write_text(source.repo + '\n')

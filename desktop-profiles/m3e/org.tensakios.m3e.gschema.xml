@@ -1,0 +1,16 @@
+<schemalist>
+  <schema id="org.tensakios.m3e" path="/org/tensakios/m3e/">
+    <key name="primary" type="s"><default>'#6750a4'</default></key>
+    <key name="secondary" type="s"><default>'#497d84'</default></key>
+    <key name="accent" type="s"><default>'#b13d61'</default></key>
+    <key name="automatic" type="b"><default>true</default></key>
+    <key name="performance" type="s"><default>'balanced'</default></key>
+    <key name="motion" type="b"><default>true</default></key>
+    <key name="dock-size" type="i"><range min="32" max="72"/><default>52</default></key>
+    <key name="intellihide" type="b"><default>true</default></key>
+    <key name="spring" type="i"><range min="0" max="500"/><default>180</default></key>
+    <key name="blur" type="b"><default>false</default></key>
+    <key name="translucent" type="b"><default>true</default></key>
+    <key name="tensaki-start" type="as"><default>['&lt;Super&gt;&lt;Shift&gt;space']</default></key>
+  </schema>
+</schemalist>

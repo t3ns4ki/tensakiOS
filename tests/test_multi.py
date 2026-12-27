@@ -16,6 +16,7 @@ def resolved(req):
     for p in req['desktops']:
         actual.update([C['profiles'][p]['exclusive'],C['profiles'][p]['service']])
         if p in ('hyprland','caelestia'):actual.add('hyprland')
+    if 'm3e' in req['desktops']:actual.add('gnome-shell')
     return actual
 
 
@@ -38,8 +39,9 @@ class Multi(unittest.TestCase):
             for primary in desktops:
                 req=request(desktops=desktops,profiles=primary)
                 expected=set(desktops)
+                if 'm3e' in expected:expected.add('gnome')
                 actual=resolved(req)
-                self.assertEqual({'tensakios-'+k for k in desktops},actual&{'tensakios-'+k for k in C['profiles']})
+                self.assertEqual({'tensakios-'+k for k in desktops}|({'tensakios-gnome'} if 'm3e' in desktops else set()),actual&{'tensakios-'+k for k in C['profiles']})
                 I['validate_packages'](actual,req)
                 login=I['login_for'](req)
                 if len(desktops)==1:self.assertEqual(login,C['profiles'][primary]['service'])
@@ -62,7 +64,7 @@ class Multi(unittest.TestCase):
         choices=I['layouts']([blank()],True)
         req=request(desktops=['plasma','gnome'],login='gdm',kernel=['linux','linux-zen'])
         plan=I['plan'](req,choices,True)
-        for item in ['GNOME + KDE Plasma','GDM → GNOME','linux + linux-zen']:self.assertIn(item,plan)
+        for item in ['GNOME (Pure) + KDE Plasma','GDM → GNOME','linux + linux-zen']:self.assertIn(item,plan)
         for change in [dict(profiles='plasma'),dict(desktops=['gnome']),dict(login='sddm'),dict(kernel=['linux'])]:
             self.assertNotEqual(plan,I['plan'](dict(req,**change),choices,True))
 

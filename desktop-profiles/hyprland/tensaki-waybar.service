@@ -1,0 +1,10 @@
+[Unit]
+Description=tensakiOS panel for Hyprland Pure
+PartOf=graphical-session.target
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+[Service]
+ExecStart=/usr/bin/waybar
+Restart=on-failure
+RestartSec=3

@@ -1,5 +1,6 @@
 <schemalist>
  <schema id="org.tensakios.windows" path="/org/tensakios/windows/">
   <key name="tiling" type="b"><default>false</default></key>
+  <key name="animation-factor" type="d"><range min="0.5" max="1.5"/><default>1.0</default></key>
  </schema>
 </schemalist>

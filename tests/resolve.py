@@ -35,11 +35,13 @@ with tempfile.TemporaryDirectory() as td:
         pkg=mod['packages'](req)
         names=sp.check_output(['pacman','--config',str(conf),'--gpgdir',str(args.keyring.resolve()),'--dbpath',td,'--logfile',str(base/'log'),'-Sp','--print-format','%n','--noconfirm','--',*pkg],text=True).splitlines()
         mod['validate_packages'](set(names),req)
-        if args.root.name in ('alpha5','alpha5-next'):
+        if args.root.name in ('alpha5','alpha5-next','beta','beta06','next'):
             required={'gnome':['gdm','mutter','gnome-shell','nautilus','gnome-control-center'],
                       'plasma':['sddm','plasma-workspace','kwin','dolphin','systemsettings'],
                       'hyprland':['greetd','hyprland','foot','waybar','thunar','hyprlock'],
                       'caelestia':['greetd','caelestia-shell','caelestia-cli','quickshell-git','hyprland','thunar']}
+            if args.root.name=='beta06':required['gnome'].append('gnome-tour')
+            required['m3e']=required['gnome']+['tensakios-m3e','papirus-icon-theme','breeze-cursors']
             for desktop in desktops:assert set(required[desktop]).issubset(set(names))
             if 'caelestia' not in desktops:assert not set(names)&{'caelestia-shell','caelestia-cli','quickshell','quickshell-git'}
             assert set(names)&{'gdm','sddm','greetd','plasma-login-manager'}=={required[p][0] for p in desktops}|{mod['login_for'](req)}

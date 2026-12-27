@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 pkgname=tensakios-gnome
-pkgver=0.5
+pkgver=0.6
 pkgrel=1
 pkgdesc='tensakiOS gnome'
 arch=('any')
 license=('GPL-3.0-or-later')
-depends=('gnome-shell' 'mutter' 'gnome-settings-daemon' 'xorg-xwayland' 'gvfs' 'gnome-tweaks' 'gnome-bluetooth-3.0' 'gnome-user-docs' 'xdg-user-dirs-gtk' 'gdm' 'gnome-session' 'gnome-control-center' 'gnome-console' 'gnome-text-editor' 'gnome-software' 'gnome-keyring' 'gnome-system-monitor' 'gnome-calendar' 'gnome-disk-utility' 'nautilus' 'xdg-desktop-portal-gnome' 'gnome-backgrounds' 'tensakios-settings')
+depends=('gnome-shell' 'gnome-tour' 'mutter' 'gnome-settings-daemon' 'xorg-xwayland' 'gvfs' 'gnome-tweaks' 'gnome-bluetooth-3.0' 'gnome-user-docs' 'xdg-user-dirs-gtk' 'gdm' 'gnome-session' 'gnome-control-center' 'gnome-console' 'gnome-text-editor' 'gnome-software' 'gnome-keyring' 'gnome-system-monitor' 'gnome-calendar' 'gnome-disk-utility' 'nautilus' 'xdg-desktop-portal-gnome' 'gnome-backgrounds' 'tensakios-settings')
 makedepends=('python' 'patch')
 options=('!debug')
 package() {

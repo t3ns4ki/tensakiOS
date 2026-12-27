@@ -9,21 +9,21 @@ export GNUPGHOME="${TENSAKIOS_SIGNING_DIR:-$HOME/.local/share/tensakios-signing}
 read -r SIGNER <out/alpha4/trust/signer
 export SIGNER
 [[ $SIGNER == F9C3D496DBCA84B7F825BBCF77D37840E382D742 ]]
-[[ -s "$base/.build/beta/sign/out/packages/tensakios-release-0.5-1-any.pkg.tar.zst" ]]
+[[ -s "$base/.build/beta06/sign/out/packages/tensakios-release-0.6-1-any.pkg.tar.zst" ]]
 read -r tag <"$GNUPGHOME/vault-tag"
 [[ "$tag" =~ ^[0-9a-f]{32}$ ]]
 secret-tool lookup application tensakios-sign key-id "$tag" |
-   gpg --batch --pinentry-mode loopback --passphrase-fd 0 --local-user "$SIGNER" --detach-sign --output - "$base/.build/beta/sign/out/packages/tensakios-release-0.5-1-any.pkg.tar.zst" >/dev/null
-cd "$base/.build/beta/sign"
-if [[ -e "$base/out/beta/trust/signer" ]];then
-  grep -qx "$SIGNER" "$base/out/beta/trust/signer"
+   gpg --batch --pinentry-mode loopback --passphrase-fd 0 --local-user "$SIGNER" --detach-sign --output - "$base/.build/beta06/sign/out/packages/tensakios-release-0.6-1-any.pkg.tar.zst" >/dev/null
+cd "$base/.build/beta06/sign"
+if [[ -e "$base/out/beta06/trust/signer" ]];then
+  grep -qx "$SIGNER" "$base/out/beta06/trust/signer"
 fi
-[[ ! -e out/trust/local-only && ! -e "$base/out/beta/trust/local-only" ]]
+[[ ! -e out/trust/local-only && ! -e "$base/out/beta06/trust/local-only" ]]
 unset LOCAL_SNAPSHOT
 repository/sign testing
-mkdir -p "$base/out/beta"
-mkdir -p "$base/out/beta/repository/testing"
-cp -a out/trust "$base/out/beta/"
-target="$base/out/beta/repository/testing/x86_64"
+mkdir -p "$base/out/beta06"
+mkdir -p "$base/out/beta06/repository/testing"
+cp -a out/trust "$base/out/beta06/"
+target="$base/out/beta06/repository/testing/x86_64"
 if [[ -d "$target" ]];then mv "$target" "$target.previous.$(date +%s)";fi
 cp -a out/repository/testing/x86_64 "$target"

@@ -10,10 +10,10 @@ navigation: widget
 strings:
     productName: tensakiOS
     shortProductName: tensakiOS
-    version: 0.5 Beta
-    shortVersion: '0.5'
-    versionedName: tensakiOS 0.5 Beta
-    shortVersionedName: tensakiOS 0.5 Beta
+    version: 0.6 Beta
+    shortVersion: '0.6'
+    versionedName: tensakiOS 0.6 Beta
+    shortVersionedName: tensakiOS 0.6 Beta
     bootloaderEntryName: tensakiOS
 images:
     productIcon: symbol.png

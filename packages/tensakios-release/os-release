@@ -1,9 +1,9 @@
 NAME="tensakiOS"
-PRETTY_NAME="tensakiOS 0.5 Beta"
+PRETTY_NAME="tensakiOS 0.6 Beta"
 ID=tensakios
 ID_LIKE=arch
-VERSION="0.5 Beta"
-VERSION_ID="0.5"
+VERSION="0.6 Beta"
+VERSION_ID="0.6"
 BUILD_ID=rolling
 RELEASE_TYPE=development
 LOGO=tensakios

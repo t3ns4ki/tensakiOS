@@ -12,7 +12,7 @@ class Alpha5(unittest.TestCase):
                 got=I['packages'](request(kernel='linux-lts',locale=lang,profiles=profile))
                 self.assertIn('linux-lts',got)
                 self.assertNotIn('linux',got)
-                self.assertEqual([name for name in I['C']['profiles'] if 'tensakios-'+name in got],[profile])
+                self.assertEqual([name for name in I['C']['profiles'] if 'tensakios-'+name in got],['gnome','m3e'] if profile=='m3e' else [profile])
     def test_busy_recovery(self):
         calls=[]
         def command(*args):

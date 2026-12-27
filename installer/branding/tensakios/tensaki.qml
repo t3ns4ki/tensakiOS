@@ -63,15 +63,15 @@ Rectangle {
     property url screenshotBase: "file:///usr/share/tensakios/screens/"
     property var extras: []
     property string preview: ""
-    property var names: ["Hyprland Pure","Hyprland Caelestia","GNOME","KDE Plasma"]
-    property var ids: ["hyprland","caelestia","gnome","plasma"]
+    property var names: ["Hyprland (Pure)","Hyprland + Caelestia","GNOME (Pure)","KDE Plasma","GNOME + M3E"]
+    property var ids: ["hyprland","caelestia","gnome","plasma","m3e"]
     property var desktops: ["hyprland"]
     property string primary: "hyprland"
     property var kernels: ["linux"]
     property string loginChoice: ""
     readonly property var logins: {
         const choices=[]
-        if (desktops.includes("gnome")) choices.push("gdm")
+        if (desktops.includes("gnome") || desktops.includes("m3e")) choices.push("gdm")
         if (desktops.includes("plasma") || (!choices.length && desktops.length>1)) choices.push("sddm")
         return choices.length ? choices : ["greetd"]
     }
@@ -108,7 +108,7 @@ Rectangle {
     function requestData() {
         return {profiles:primary,desktops:desktops,login:login,zone:zone.currentText,locale:catalog.locale[lang],keymap:keyboard.currentText,
             theme:light.checked?"light":"dark",lowercase:lower.checked,apps:extras,kernel:kernels,
-            nvidia:gpu.checked,performance:profile.currentText,fs:fs.currentText,storage:diskMode,target:device.currentText,user:user.text,autologin:autoLogin.checked}
+            nvidia:gpu.checked,performance:root.catalog.performance[profile.currentIndex],fs:fs.currentText,storage:diskMode,target:device.currentText,user:user.text,autologin:autoLogin.checked}
     }
     function validate() {
         if (!mounted) return
@@ -258,7 +258,7 @@ Rectangle {
                     Layout.preferredWidth:36;Layout.preferredHeight:36
                     rest:["Circle","Cookie9Sided","SoftBurst","Cookie12Sided"][root.step%4]
                     running:root.working || root.planning || root.scanning
-                    reducedMotion:profile.currentText==="lightweight"
+                    reducedMotion:profile.currentIndex===0
                 }
                 Label {Layout.fillWidth:true;font.pixelSize:root.width<650?23:28;font.bold:true;wrapMode:Text.WordWrap;text:root.titles[root.step]}
             }
@@ -316,7 +316,7 @@ Rectangle {
                             required property int index
                             required property string modelData
                             objectName:"desktop-"+modelData
-                            Material.accent:"#696969"
+                            Material.accent:light.checked?"#68539f":"#c6b3ff"
                             Layout.fillWidth:true
                             text:root.names[index]
                             checked:root.desktops.includes(modelData)
@@ -370,10 +370,11 @@ Rectangle {
                         Copy {font.pixelSize:14;text:[root.t("Тайлинг, Waybar и Fuzzel","Tiling, Waybar and Fuzzel","Тайлинг, Waybar және Fuzzel"),
                             root.t("Панель, виджеты и анимации Caelestia Shell","Caelestia Shell, widgets and animations","Caelestia Shell панелі, виджеттер және анимация"),
                             root.t("Обзор рабочих мест и приложения GTK","Overview and GTK apps","Жұмыс орындары және GTK қолданбалары"),
-                            root.t("Виджеты Plasma и приложения Qt","Plasma widgets and Qt apps","Plasma виджеттері және Qt қолданбалары")][root.edition]}
+                            root.t("Виджеты Plasma и приложения Qt","Plasma widgets and Qt apps","Plasma виджеттері және Qt қолданбалары"),
+                            root.t("Адаптивный док, панель и цвета обоев","Adaptive dock, panel and wallpaper colors","Бейімделетін док, панель және тұсқағаз түстері")][root.edition]}
                         Copy {
                             font.pixelSize:13;color:"#bfbfbf"
-                            text:root.t("ОЗУ в ВМ, две загрузки","VM memory, two boots","ВМ жады, екі жүктеу")+" · "+["670 / 851","1593 / 1511","976 / 874","1153 / 1100"][root.edition]+" MiB"
+                            text:root.ids[root.edition]==="m3e" ? root.t("GNOME (Pure) доступен для восстановления","GNOME (Pure) is available for recovery","Қалпына келтіру үшін GNOME (Pure) қолжетімді") : root.t("Выбор можно изменить перед установкой","You can change your selection before installation","Орнатуға дейін таңдауды өзгертуге болады")
                         }
                     }
                 }
@@ -386,7 +387,7 @@ Rectangle {
             }
             ColumnLayout {
                 visible:root.step===4;Layout.fillWidth:true
-                Switch {id:lower;text:"lowercase UI"}
+                Switch {id:lower;text:root.t("Строчные подписи","Lowercase labels","Кіші әріптер")}
                 Copy {text:root.t("Меняет только поддерживаемые подписи интерфейса.","Changes supported interface labels only.","Тек қолдау көрсетілетін интерфейс жазулары өзгереді.")}
             }
             ColumnLayout {
@@ -410,7 +411,7 @@ Rectangle {
                     CheckBox {
                         required property string modelData
                         objectName:"kernel-"+modelData
-                        Material.accent:"#696969"
+                        Material.accent:light.checked?"#68539f":"#c6b3ff"
                         Layout.fillWidth:true
                         checked:root.kernels.includes(modelData)
                         text:modelData+"   ·   "+({
@@ -429,7 +430,7 @@ Rectangle {
                 CheckBox {id:gpu;text:"NVIDIA Open DKMS";enabled:!!root.catalog.nvidia}
                 Copy {text:root.t("Выбирайте NVIDIA Open только для совместимой видеокарты.","Only select NVIDIA Open for a compatible GPU.","NVIDIA Open тек үйлесімді бейнекарта үшін.")}
             }
-            Select {id:profile;visible:root.step===7;model:root.catalog.performance}
+            Select {id:profile;visible:root.step===7;model:root.catalog.performance.map(v=>v.charAt(0).toUpperCase()+v.slice(1))}
             ColumnLayout {
                 visible:root.step===8;Layout.fillWidth:true
                 Copy {text:(root.catalog.efi?"UEFI":"Legacy BIOS")+"   ·   "+root.t("От 24 ГиБ. USB и занятые диски защищены.","Minimum 24 GiB. USB and busy disks are protected.","Кемінде 24 ГиБ. USB және қолданыстағы дискілер қорғалған.")}

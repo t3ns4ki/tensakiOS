@@ -13,13 +13,13 @@ app="tensakiOS 0.1 Alpha 5"
 stamp=2026122306500000
 uuid=2026-12-23-06-50-00-00
 if [[ ${TENSAKIOS_BETA:-} == 1 ]];then
-    w=$PWD/.build/beta
-    folder=out/beta
-    version=0.5-beta
-    label=TENSAKI_05B
-    app="tensakiOS 0.5 Beta"
-    stamp=2026122607300000
-    uuid=2026-12-26-07-30-00-00
+    w=$PWD/.build/beta06
+    folder=out/beta06
+    version=0.6-beta
+    label=TENSAKI_06B
+    app="tensakiOS 0.6 Beta"
+    stamp=2026122707300000
+    uuid=2026-12-27-07-30-00-00
     [[ -e $w/alpha4.pf ]] || cp --reflink=auto .build/a5/alpha4.pf "$w/alpha4.pf"
 fi
 out=$folder/tensakiOS-$version-x86_64.iso

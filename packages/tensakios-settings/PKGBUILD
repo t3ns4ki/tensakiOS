@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 pkgname=tensakios-settings
-pkgver=0.5
-pkgrel=2
+pkgver=0.6
+pkgrel=1
 pkgdesc='tensakiOS settings'
 arch=('any')
 license=('GPL-3.0-or-later' 'Apache-2.0')

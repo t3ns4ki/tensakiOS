@@ -179,13 +179,14 @@ def login_for(req):
     else:
         # GDM depends on GNOME Shell. With only the two Hyprland sessions,
         # SDDM supplies a graphical session picker without adding GNOME.
-        allowed=[C['profiles'][k]['service'] for k in ('gnome','plasma') if k in selected] or ['sddm']
+        allowed=[C['profiles'][k]['service'] for k in ('gnome','m3e','plasma') if k in selected] or ['sddm']
     preferred=C['profiles'][req['profiles']]['service']
     login=req.get('login',preferred if preferred in allowed else allowed[0])
     require(login in allowed,'Unavailable login screen')
     return login
 
 def session_id(profile):
+    if profile=='m3e':return 'tensakim3e'
     return 'tensakios-'+profile if profile in ('hyprland','caelestia') else profile
 
 def packages(req):
@@ -201,9 +202,12 @@ def packages(req):
     login=login_for(req)
     gpu=['nvidia-open-dkms','nvidia-utils',*[k+'-headers' for k in kernels]] if req['nvidia'] else []
     extra=[login] if all(C['profiles'][k]['service']!=login for k in desktops) else []
+    if 'm3e' in desktops and 'gnome' not in desktops:
+        desktops.append('gnome')  # Native fallback, also supplies the shared shell.
     return C['base']+['tensakios-'+k for k in desktops]+extra+kernels+gpu+req['apps']
 def validate_selection(actual,profiles):
     selected={profiles} if isinstance(profiles,str) else set(profiles)
+    if 'm3e' in selected:selected.add('gnome')
     for k,desc in C['profiles'].items():
         require((desc['exclusive'] in actual)==(k in selected),'Unexpected desktop set · '+k)
         require(('tensakios-'+k in actual)==(k in selected),'Unexpected metapackage · '+k)
@@ -281,9 +285,10 @@ def target_pacman():
             and repo.split('/')[1] not in ('.','..'), 'Invalid package channel')
     local='Server = file:///var/lib/tensakios/repo/'+channel+'/$arch'
     server='Server = https://raw.githubusercontent.com/'+repo+'/pacman-'+channel+'/$arch'
+    fallback='Server = https://cdn.jsdelivr.net/gh/'+repo+'@pacman-'+channel+'/$arch'
     config=P(CONF).read_text()
     require(config.count(local)==1 and 'SigLevel = Required DatabaseRequired TrustedOnly' in config
-            and online.read_text()==config.replace(local,server), 'Unexpected pacman configuration')
+            and online.read_text() in (config.replace(local,server),config.replace(local,server+'\n'+fallback)), 'Unexpected pacman configuration')
     return online
 def confirmation(req):
     require(req['confirm']==req['target'] and req['confirm'] and req.get('erase') is True,'No confirmation')
@@ -329,7 +334,7 @@ def configure_login(dest,req):
         write(dest,'etc/systemd/system/greetd.service.d/tensakios.conf',
               '[Service]\nExecStart=\nExecStart=/usr/bin/greetd --config '+config)
     elif manager=='gdm':
-        if len(desktops_for(req))>1:
+        if len(desktops_for(req))>1 or profile=='m3e':
             write(dest,'var/lib/AccountsService/users/'+name,
                   f'[User]\nSession={session}\nSessionType=wayland\nXSession={session}\nSystemAccount=false',0o600)
         if automatic:
@@ -383,8 +388,13 @@ def verify_target(ch,req):
     ch('systemctl','is-enabled',service+'.service')
     required={'caelestia':['qs','quickshell','caelestia','Hyprland','start-hyprland','foot','thunar','tensaki-shelf'],
               'hyprland':['Hyprland','start-hyprland','waybar','fuzzel','foot','thunar','tensaki-power'],
-              'gnome':['gdm','gnome-session','gnome-shell','gnome-control-center','nautilus','kgx'],
+              'gnome':['gdm','gnome-session','gnome-shell','gnome-tour','gnome-control-center','nautilus','kgx'],
               'plasma':['sddm','startplasma-wayland','plasmashell','kwin_wayland','dolphin','systemsettings','konsole']}
+    required['m3e']=required['gnome']+['tensaki-m3e']
+    if 'm3e' in desktops_for(req):
+        for path in ('gnome-shell/modes/tensakim3e.json','gnome-shell/extensions/m3e@tensakios/extension.js',
+                     'gnome-session/sessions/tensakim3e.session','wayland-sessions/gnome.desktop'):
+            ch('test','-s','/usr/share/'+path)
     for profile in desktops_for(req):
         for binary in required[profile]:
             ch('test','-x','/usr/bin/'+binary)

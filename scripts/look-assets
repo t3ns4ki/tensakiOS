@@ -1,0 +1,70 @@
+#!/usr/bin/python3
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Generate small freedesktop icon themes and backgrounds during package build."""
+import subprocess,sys
+from pathlib import Path
+base=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(base/'apps'))
+from looks import LOOKS,icon_name
+
+def render(key,look,share):
+    icon=share/'icons'/icon_name(key)
+    dest=icon/'scalable'
+    dest.mkdir(parents=True,exist_ok=True)
+    (icon/'index.theme').write_text(f"""[Icon Theme]
+Name={look.name}
+Comment=tensakiOS
+Inherits=Adwaita,hicolor
+Directories=scalable
+
+[scalable]
+Size=64
+Type=Scalable
+MinSize=16
+MaxSize=512
+""")
+    night=look.theme=='dark'
+    p,s,a=look.primary,look.secondary,look.accent
+    shapes=[
+        (['folder','folder-open','inode-directory','system-file-manager','org.gnome.Nautilus','org.kde.dolphin','thunar'],p,
+         '<path d="M11 20Q11 15 16 15H27L33 21H48Q53 21 53 26V44Q53 49 48 49H16Q11 49 11 44Z"/><path d="M11 28H53" stroke="#222" stroke-opacity=".24" stroke-width="3"/>'),
+        (['utilities-terminal','org.gnome.Console','org.kde.konsole','foot','org.codeberg.dnkl.foot'],s,
+         '<path d="M17 20L29 32L17 44M32 44H47" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>'),
+        (['preferences-system','org.gnome.Settings','systemsettings'],a,
+         '<path d="M16 23H48M16 41H48" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"/><circle cx="26" cy="23" r="6"/><circle cx="39" cy="41" r="6"/>'),
+        (['accessories-text-editor','org.gnome.TextEditor','org.kde.kate','text-x-generic'],s,
+         '<path d="M18 13H38L47 22V51H18Z"/><path d="M24 28H41M24 35H41M24 42H36" stroke="#64648a" stroke-width="3"/>'),
+        (['user-home','folder-home'],a,'<path d="M11 30L32 12L53 30H48V49H36V36H28V49H16V30Z"/>'),
+    ]
+    for names,color,shape in shapes:
+        ink='#fefeff' if key in ('night','coast') else '#242335'
+        radius=23 if key=='mocha' else 15
+        svg=f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+<defs><linearGradient id="a" x2="0" y2="1"><stop stop-color="{color}"/><stop offset="1" stop-color="{look.surface if night else '#245988'}"/></linearGradient></defs>
+<rect x="1" y="1" width="62" height="62" rx="{radius}" fill="url(#a)" stroke="{color}"/>
+<g color="{ink}" fill="{ink}">{shape}</g></svg>'''
+        for name in names:(dest/(name+'.svg')).write_text(svg)
+    # Broad folded bands, with the original mark in the quiet area of the wallpaper.
+    mark=(base/'branding'/('symbol-white.svg' if night else 'symbol-black.svg')).read_text()
+    mark=mark[mark.index('>')+1:mark.rindex('</svg>')]
+    scene=f'''<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080">
+<defs>
+ <linearGradient id="sky" x2=".92" y2=".7"><stop stop-color="{look.background}"/><stop offset="1" stop-color="{look.surface}"/></linearGradient>
+ <linearGradient id="wave" x2=".78" y2=".96"><stop stop-color="{p}"/><stop offset=".52" stop-color="{s}"/><stop offset="1" stop-color="{look.background}"/></linearGradient>
+ <linearGradient id="rim"><stop stop-color="{a}"/><stop offset="1" stop-color="{p}"/></linearGradient>
+</defs>
+<rect width="1920" height="1080" fill="url(#sky)"/>
+<path d="M0 0H1280C830 45 930 220 480 295S120 490 0 590Z" fill="url(#wave)" opacity=".48"/>
+<path d="M0 0H820C425 225 190 86 0 360Z" fill="url(#rim)" opacity=".66"/>
+<path d="M0 1020C434 620 720 1080 1160 748S1580 260 1920 220V1080H0Z" fill="url(#wave)" opacity=".84"/>
+<path d="M200 1080C830 780 940 1250 1440 660Q1630 450 1920 400V1080Z" fill="url(#rim)" opacity=".68"/>
+<path d="M492 1080C1450 1060 1350 620 1920 586V1080Z" fill="url(#wave)"/>
+<g transform="translate(895 453) scale(.46)">{mark}</g></svg>'''
+    path=share/'backgrounds/tensakios'/(key+'-fhd.png')
+    path.parent.mkdir(exist_ok=True,parents=True)
+    subprocess.run(['rsvg-convert','-o',path],input=scene.encode(),check=True)
+
+if __name__=='__main__':
+    root=Path(sys.argv[1]).resolve()
+    if root==Path('/'):raise SystemExit(2)
+    for key,look in LOOKS.items():render(key,look,root/'usr/share')

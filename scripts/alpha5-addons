@@ -4,13 +4,16 @@ import os, sys, csv, json, base64, subprocess as sp, hashlib, shutil
 from pathlib import Path as P
 os.chdir(P(__file__).resolve().parents[1])
 beta=os.getenv('TENSAKIOS_BETA')=='1'
-w=P('.build/beta' if beta else '.build/a5').resolve()
-output=P('out/beta' if beta else 'out/alpha5-next')
+w=P('.build/beta06' if beta else '.build/a5').resolve()
+output=P('out/beta06' if beta else 'out/alpha5-next')
 base=P('out/alpha4/Live-pkglist.x86_64.txt')
 
 
 live=dict(l.split() for l in base.read_text().splitlines())
-keys=w/'arch-verify'
+import tempfile
+# gpg-agent sockets have a short sun_path even for deep worktrees.
+keydir=tempfile.TemporaryDirectory(prefix='tensaki-pgp-')
+keys=P(keydir.name)
 keys.mkdir(mode=0o700,exist_ok=True)
 for name in ['pubring.gpg','trustdb.gpg']:
     shutil.copyfile(P('.build/verify')/name,keys/name)
